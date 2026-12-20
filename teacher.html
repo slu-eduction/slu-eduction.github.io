@@ -3203,37 +3203,37 @@
         document.body.appendChild(am);
       }
       am.innerHTML = `
-        <div class="card" style="max-width:980px; width:100%; max-height:95vh; display:flex; flex-direction:column; gap:10px; padding:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-              <button type="button" class="btn-primary ann-tool" data-tool="pen" style="padding:5px 10px; font-size:12.5px;">✏️ Кисть</button>
-              <button type="button" class="btn-flat ann-tool" data-tool="arrow" style="padding:5px 10px; font-size:12.5px;">↗ Стрелка</button>
-              <button type="button" class="btn-flat ann-tool" data-tool="rect" style="padding:5px 10px; font-size:12.5px;">▢ Рамка</button>
-              <button type="button" class="btn-flat ann-tool" data-tool="text" style="padding:5px 10px; font-size:12.5px;">T Текст</button>
-              <span style="width:1px; height:20px; background:var(--border); margin:0 2px;"></span>
-              <button type="button" class="ann-color" data-color="#ef4444" title="Красный" style="width:22px; height:22px; border-radius:50%; background:#ef4444; border:2px solid #fff; cursor:pointer;"></button>
-              <button type="button" class="ann-color" data-color="#f59e0b" title="Жёлтый" style="width:22px; height:22px; border-radius:50%; background:#f59e0b; border:2px solid transparent; cursor:pointer;"></button>
-              <button type="button" class="ann-color" data-color="#3b82f6" title="Синий" style="width:22px; height:22px; border-radius:50%; background:#3b82f6; border:2px solid transparent; cursor:pointer;"></button>
-              <button type="button" class="ann-color" data-color="#22c55e" title="Зелёный" style="width:22px; height:22px; border-radius:50%; background:#22c55e; border:2px solid transparent; cursor:pointer;"></button>
-              <span style="width:1px; height:20px; background:var(--border); margin:0 2px;"></span>
-              <button type="button" class="btn-flat" id="ann-rotate" style="padding:5px 10px; font-size:12.5px;">↻ 90°</button>
-              <button type="button" class="btn-flat" id="ann-undo" style="padding:5px 10px; font-size:12.5px;">↩ Отменить</button>
-              <button type="button" class="btn-flat" id="ann-clear" style="padding:5px 10px; font-size:12.5px;">Очистить</button>
-            </div>
-            <div style="display:flex; gap:6px;">
-              <button type="button" class="btn-primary" id="ann-save" style="padding:6px 12px; font-size:12.5px;">💾 Сохранить в работу</button>
-              <button type="button" class="btn-flat" id="ann-close" style="padding:6px 10px; font-size:12.5px;">✕</button>
-            </div>
+        <div class="card" style="width:100%; max-width:1180px; height:94dvh; max-height:94dvh; display:flex; flex-direction:column; gap:8px; padding:10px 12px; border-radius:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:nowrap;">
+            <button type="button" class="btn-flat" id="ann-close" style="padding:7px 11px; font-size:13px; white-space:nowrap;">← Закрыть</button>
+            <div style="font-size:13px; font-weight:700; color:var(--secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">✏️ Проверка фото</div>
+            <button type="button" class="btn-primary" id="ann-save" style="padding:7px 14px; font-size:13px; white-space:nowrap;">💾 Сохранить</button>
           </div>
-          <div style="overflow:auto; flex:1; display:flex; align-items:center; justify-content:center; background:#0d0f12; border-radius:8px; border:1px solid var(--border); padding:8px; min-height:260px;">
-            <canvas id="ann-canvas" style="max-width:100%; max-height:72vh; touch-action:none; cursor:crosshair; background:#fff; border-radius:4px;"></canvas>
+          <div style="display:flex; gap:6px; align-items:center; overflow-x:auto; padding:2px 0; -webkit-overflow-scrolling:touch;">
+            <button type="button" class="btn-primary ann-tool" data-tool="pen" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">✏️ Кисть</button>
+            <button type="button" class="btn-flat ann-tool" data-tool="arrow" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">↗ Стрелка</button>
+            <button type="button" class="btn-flat ann-tool" data-tool="rect" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">▢ Рамка</button>
+            <button type="button" class="btn-flat ann-tool" data-tool="text" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">T Текст</button>
+            <span style="width:1px; height:22px; background:var(--border); flex-shrink:0;"></span>
+            <button type="button" class="ann-color" data-color="#ef4444" title="Красный" style="width:26px; height:26px; flex-shrink:0; border-radius:50%; background:#ef4444; border:2px solid #fff; cursor:pointer;"></button>
+            <button type="button" class="ann-color" data-color="#f59e0b" title="Жёлтый" style="width:26px; height:26px; flex-shrink:0; border-radius:50%; background:#f59e0b; border:2px solid transparent; cursor:pointer;"></button>
+            <button type="button" class="ann-color" data-color="#3b82f6" title="Синий" style="width:26px; height:26px; flex-shrink:0; border-radius:50%; background:#3b82f6; border:2px solid transparent; cursor:pointer;"></button>
+            <button type="button" class="ann-color" data-color="#22c55e" title="Зелёный" style="width:26px; height:26px; flex-shrink:0; border-radius:50%; background:#22c55e; border:2px solid transparent; cursor:pointer;"></button>
+            <span style="width:1px; height:22px; background:var(--border); flex-shrink:0;"></span>
+            <button type="button" class="btn-flat" id="ann-rotate" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">↻ 90°</button>
+            <button type="button" class="btn-flat" id="ann-undo" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">↩</button>
+            <button type="button" class="btn-flat" id="ann-clear" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">Очистить</button>
           </div>
-          <div style="font-size:11.5px; color:var(--muted);">Быстрые пометки: выберите «T Текст» и кликните в нужное место чертежа или графика (например: «нет осевой», «неверный масштаб», «проверить Vэк»).</div>
+          <div style="position:relative; overflow:auto; flex:1; display:flex; align-items:center; justify-content:center; background:#0d0f12; border-radius:10px; border:1px solid var(--border); padding:8px; min-height:240px;">
+            <div id="ann-loading" style="position:absolute; color:#a1a1aa; font-size:13.5px;">Загрузка фото...</div>
+            <canvas id="ann-canvas" style="max-width:100%; max-height:100%; display:none; touch-action:none; cursor:crosshair; background:#fff; border-radius:6px; box-shadow:0 8px 28px rgba(0,0,0,0.45);"></canvas>
+          </div>
         </div>
       `;
       am.style.display = 'flex';
 
       const canvas = am.querySelector('#ann-canvas');
+      const loadingEl = am.querySelector('#ann-loading');
       const ctx = canvas.getContext('2d');
       let tool = 'pen';
       let color = '#ef4444';
@@ -3242,20 +3242,60 @@
       let drawing = false;
       let startX = 0, startY = 0;
       let curPath = [];
+      let blobUrlToRevoke = null;
 
-      const loadImage = (src) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          baseImg = img;
-          const maxW = 1200;
-          const sc = img.width > maxW ? maxW / img.width : 1;
-          canvas.width = Math.round(img.width * sc);
-          canvas.height = Math.round(img.height * sc);
-          redraw();
-        };
-        img.onerror = () => showToast('Не удалось загрузить фото для разметки.', 'error');
-        img.src = src;
+      const setCanvasFromImg = (img) => {
+        baseImg = img;
+        const maxW = 1280;
+        const sc = img.width > maxW ? maxW / img.width : 1;
+        canvas.width = Math.round(img.width * sc);
+        canvas.height = Math.round(img.height * sc);
+        loadingEl.style.display = 'none';
+        canvas.style.display = 'block';
+        redraw();
+      };
+
+      const loadImage = async (src) => {
+        loadingEl.style.display = 'block';
+        loadingEl.textContent = 'Загрузка фото...';
+        canvas.style.display = 'none';
+        if (src.startsWith('data:') || src.startsWith('blob:')) {
+          const img = new Image();
+          img.onload = () => setCanvasFromImg(img);
+          img.onerror = () => { loadingEl.textContent = 'Не удалось загрузить фото.'; };
+          img.src = src;
+          return;
+        }
+        // Надёжная загрузка через fetch + blob с credentials (избегает белого холста из-за CORS-кэша Appwrite)
+        try {
+          const resp = await fetch(src, { credentials: 'include', cache: 'no-store' });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const blob = await resp.blob();
+          if (blobUrlToRevoke) URL.revokeObjectURL(blobUrlToRevoke);
+          blobUrlToRevoke = URL.createObjectURL(blob);
+          const img = new Image();
+          img.onload = () => setCanvasFromImg(img);
+          img.onerror = () => { loadingEl.textContent = 'Не удалось отобразить фото.'; };
+          img.src = blobUrlToRevoke;
+        } catch {
+          // Фоллбек через fetch без credentials
+          try {
+            const resp2 = await fetch(src + (src.includes('?') ? '&' : '?') + '_cb=' + Date.now(), { cache: 'no-store' });
+            const blob2 = await resp2.blob();
+            if (blobUrlToRevoke) URL.revokeObjectURL(blobUrlToRevoke);
+            blobUrlToRevoke = URL.createObjectURL(blob2);
+            const img = new Image();
+            img.onload = () => setCanvasFromImg(img);
+            img.onerror = () => { loadingEl.textContent = 'Не удалось загрузить фото.'; };
+            img.src = blobUrlToRevoke;
+          } catch {
+            // Последний фоллбек — прямое отображение без crossOrigin
+            const img = new Image();
+            img.onload = () => setCanvasFromImg(img);
+            img.onerror = () => { loadingEl.textContent = 'Ошибка загрузки фото (проверьте права/CORS).'; };
+            img.src = src + (src.includes('?') ? '&' : '?') + '_cb=' + Date.now();
+          }
+        }
       };
 
       const drawArrow = (x1, y1, x2, y2, col, lw) => {
@@ -3506,15 +3546,15 @@
                 <button type="button" class="btn-flat annotate-photo-btn" data-sub="${escapeHtml(s.id)}" data-idx="-1" data-url="${escapeHtml(s.attachment_url)}" style="padding:4px 10px; font-size:12px;">✏️ Красная ручка / Поворот</button>
               </div>`
             : ''}
-          <form class="grade-form" data-id="${escapeHtml(s.id)}" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding-top:10px; border-top:1px solid var(--border);">
-            <select name="grade" style="padding:7px 10px; border:1px solid var(--border); border-radius:7px; font-size:13px;">
+          <form class="grade-form" data-id="${escapeHtml(s.id)}" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding-top:12px; border-top:1px solid var(--border);">
+            <select name="grade" style="padding:9px 12px; border:1px solid var(--border); border-radius:8px; font-size:13.5px; background:var(--subtle); color:var(--text); min-width:165px;">
               <option value="5" ${s.grade === 5 ? 'selected' : ''}>Оценка: 5 (Отлично)</option>
               <option value="4" ${s.grade === 4 ? 'selected' : ''}>Оценка: 4 (Хорошо)</option>
               <option value="3" ${s.grade === 3 ? 'selected' : ''}>Оценка: 3 (Удовл.)</option>
               <option value="2" ${s.grade === 2 ? 'selected' : ''}>Оценка: 2 (Неуд.)</option>
             </select>
-            <input name="comment" type="text" value="${escapeHtml(s.teacher_comment || '')}" placeholder="Комментарий курсанту..." style="flex:1; min-width:200px; padding:7px 10px; border:1px solid var(--border); border-radius:7px; font-size:13px;">
-            <button type="submit" class="btn-primary">Выставить оценку</button>
+            <input name="comment" type="text" value="${escapeHtml(s.teacher_comment || '')}" placeholder="Комментарий курсанту..." style="flex:1; min-width:200px; padding:9px 12px; border:1px solid var(--border); border-radius:8px; font-size:13.5px; background:var(--subtle); color:var(--text);">
+            <button type="submit" class="btn-primary" style="padding:9px 18px; white-space:nowrap;">Выставить оценку</button>
           </form>
         </div>
       `;
