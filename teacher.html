@@ -923,7 +923,7 @@
       <button class="btn-flat" id="sys-settings-btn" type="button" title="Настройки системы" style="padding:7px 10px;">🔑</button>
       <button class="btn-flat" id="theme-toggle" type="button">☾ Тёмная</button>
       <button class="btn-flat" id="refresh-btn" type="button" title="Обновить данные">↻ Обновить</button>
-      <a class="btn-flat" href="index.html">3D-лаборатория</a>
+      <a class="btn-flat" href="lab.html">3D-лаборатория</a>
       <div class="user-pill" id="user-pill">Загрузка...</div>
       <button class="btn-flat" id="logout-btn" type="button">Выйти</button>
     </div>
@@ -1575,7 +1575,7 @@
     document.getElementById('logout-btn').addEventListener('click', async () => {
       if (aw) await aw.account.deleteSession('current').catch(() => {});
       else setDemoSessionUser(null);
-      window.location.href = 'login.html';
+      window.location.href = 'index.html';
     });
 
     function fillSubjectSelect(el) {
@@ -1640,7 +1640,7 @@
           const prof = normalizeDoc(await aw.databases.getDocument(aw.cfg.databaseId, aw.cfg.collections.profiles, user.$id));
           if (!prof || prof.status !== 'approved') {
             await aw.account.deleteSession('current').catch(() => {});
-            window.location.href = 'login.html';
+            window.location.href = 'index.html';
             return;
           }
           if (prof.role !== 'teacher') {
@@ -1664,13 +1664,13 @@
           currentUser = prof;
           // mode-label replaced by LIVE status
         } catch {
-          window.location.href = 'login.html';
+          window.location.href = 'index.html';
           return;
         }
       } else {
         const demo = getDemoSessionUser();
         if (!demo || demo.status !== 'approved') {
-          window.location.href = 'login.html';
+          window.location.href = 'index.html';
           return;
         }
         if (demo.role !== 'teacher') {

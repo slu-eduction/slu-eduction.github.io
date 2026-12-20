@@ -1123,7 +1123,7 @@
     document.getElementById('logout-btn').addEventListener('click', async () => {
       if (aw) await aw.account.deleteSession('current').catch(() => { });
       else setDemoSessionUser(null);
-      window.location.href = 'login.html';
+      window.location.href = 'index.html';
     });
 
     async function init() {
@@ -1133,7 +1133,7 @@
           const prof = normalizeDoc(await aw.databases.getDocument(aw.cfg.databaseId, aw.cfg.collections.profiles, user.$id));
           if (!prof || prof.status !== 'approved') {
             await aw.account.deleteSession('current').catch(() => { });
-            window.location.href = 'login.html';
+            window.location.href = 'index.html';
             return;
           }
           if (prof.role === 'teacher') {
@@ -1180,13 +1180,13 @@
           assignments = rawAssign.filter(a => assignmentMatchesCadet(a, currentUser));
           submissions = (subsRes.documents || []).map(parseSubmissionDoc);
         } catch {
-          window.location.href = 'login.html';
+          window.location.href = 'index.html';
           return;
         }
       } else {
         const demo = getDemoSessionUser();
         if (!demo || demo.status !== 'approved') {
-          window.location.href = 'login.html';
+          window.location.href = 'index.html';
           return;
         }
         if (demo.role === 'teacher') {
@@ -1361,7 +1361,7 @@
             </div>
             ${isAero && isUnlocked ? `
               <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
-                <a class="btn-primary" href="index.html">3D-лаборатория →</a>
+                <a class="btn-primary" href="lab.html">3D-лаборатория →</a>
                 <a class="btn-flat" href="Методичка_итог.pdf" target="_blank">Методичка (PDF) →</a>
                 <a class="btn-flat" href="Конспект_Аэродинамика_Темы_1-11.docx" download>Word-методичка (.docx) ↓</a>
               </div>` : !isUnlocked ? `<div style="font-size:12px; color:var(--muted);">🔒 Курс ещё не назначен преподавателем — лекции и материалы закрыты.</div>` : ''}
