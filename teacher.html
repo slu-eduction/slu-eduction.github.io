@@ -3210,10 +3210,15 @@
             <button type="button" class="btn-primary" id="ann-save" style="padding:7px 14px; font-size:13px; white-space:nowrap;">💾 Сохранить</button>
           </div>
           <div style="display:flex; gap:6px; align-items:center; overflow-x:auto; padding:2px 0; -webkit-overflow-scrolling:touch;">
+            <button type="button" class="btn-flat ann-tool" data-tool="hand" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">✋ Рука</button>
             <button type="button" class="btn-primary ann-tool" data-tool="pen" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">✏️ Кисть</button>
             <button type="button" class="btn-flat ann-tool" data-tool="arrow" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">↗ Стрелка</button>
             <button type="button" class="btn-flat ann-tool" data-tool="rect" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">▢ Рамка</button>
             <button type="button" class="btn-flat ann-tool" data-tool="text" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">T Текст</button>
+            <span style="width:1px; height:22px; background:var(--border); flex-shrink:0;"></span>
+            <button type="button" class="btn-flat" id="ann-zoom-out" title="Отдалить" style="padding:6px 10px; font-size:13px; white-space:nowrap;">−</button>
+            <button type="button" class="btn-flat" id="ann-zoom-reset" title="Сбросить масштаб" style="padding:6px 9px; font-size:12px; min-width:52px; white-space:nowrap;">100%</button>
+            <button type="button" class="btn-flat" id="ann-zoom-in" title="Приблизить" style="padding:6px 10px; font-size:13px; white-space:nowrap;">+</button>
             <span style="width:1px; height:22px; background:var(--border); flex-shrink:0;"></span>
             <button type="button" class="ann-color" data-color="#ef4444" title="Красный" style="width:26px; height:26px; flex-shrink:0; border-radius:50%; background:#ef4444; border:2px solid #fff; cursor:pointer;"></button>
             <button type="button" class="ann-color" data-color="#f59e0b" title="Жёлтый" style="width:26px; height:26px; flex-shrink:0; border-radius:50%; background:#f59e0b; border:2px solid transparent; cursor:pointer;"></button>
@@ -3224,15 +3229,17 @@
             <button type="button" class="btn-flat" id="ann-undo" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">↩</button>
             <button type="button" class="btn-flat" id="ann-clear" style="padding:6px 11px; font-size:12.5px; white-space:nowrap;">Очистить</button>
           </div>
-          <div style="position:relative; overflow:auto; flex:1; display:flex; align-items:center; justify-content:center; background:#0d0f12; border-radius:10px; border:1px solid var(--border); padding:8px; min-height:240px;">
+          <div id="ann-stage" style="position:relative; overflow:hidden; flex:1; display:flex; align-items:center; justify-content:center; background:#0d0f12; border-radius:10px; border:1px solid var(--border); padding:8px; min-height:240px; touch-action:none;">
             <div id="ann-loading" style="position:absolute; color:#a1a1aa; font-size:13.5px;">Загрузка фото...</div>
-            <canvas id="ann-canvas" style="max-width:100%; max-height:100%; display:none; touch-action:none; cursor:crosshair; background:#fff; border-radius:6px; box-shadow:0 8px 28px rgba(0,0,0,0.45);"></canvas>
+            <canvas id="ann-canvas" style="max-width:100%; max-height:100%; display:none; touch-action:none; cursor:crosshair; background:#fff; border-radius:6px; box-shadow:0 8px 28px rgba(0,0,0,0.45); transform-origin:center center; will-change:transform;"></canvas>
           </div>
         </div>
       `;
       am.style.display = 'flex';
 
       const canvas = am.querySelector('#ann-canvas');
+      const stage = am.querySelector('#ann-stage');
+      const zoomResetBtn = am.querySelector('#ann-zoom-reset');
       const loadingEl = am.querySelector('#ann-loading');
       const ctx = canvas.getContext('2d');
       let tool = 'pen';
@@ -3240,9 +3247,57 @@
       let baseImg = null;
       let actions = []; // [{type, color, ...}]
       let drawing = false;
+      let panning = false;
+      let panStartX = 0, panStartY = 0;
+      let zoom = 1;
+      let panX = 0, panY = 0;
       let startX = 0, startY = 0;
       let curPath = [];
       let blobUrlToRevoke = null;
+
+      const applyTransform = () => {
+        canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+        if (zoomResetBtn) zoomResetBtn.textContent = `${Math.round(zoom * 100)}%`;
+        canvas.style.cursor = tool === 'hand' ? (panning ? 'grabbing' : 'grab') : 'crosshair';
+      };
+
+      const setZoom = (next) => {
+        zoom = Math.max(0.5, Math.min(5, Math.round(next * 100) / 100));
+        if (zoom <= 1) { panX = 0; panY = 0; }
+        applyTransform();
+      };
+
+      am.querySelector('#ann-zoom-in').onclick = () => setZoom(zoom * 1.25);
+      am.querySelector('#ann-zoom-out').onclick = () => setZoom(zoom / 1.25);
+      zoomResetBtn.onclick = () => { zoom = 1; panX = 0; panY = 0; applyTransform(); };
+
+      // Приближение колесом мыши
+      stage.addEventListener('wheel', (ev) => {
+        ev.preventDefault();
+        const factor = ev.deltaY < 0 ? 1.15 : 0.87;
+        setZoom(zoom * factor);
+      }, { passive: false });
+
+      // Щипок двумя пальцами (pinch-to-zoom) на телефоне/планшете
+      let pinchStartDist = 0, pinchStartZoom = 1;
+      stage.addEventListener('touchstart', (ev) => {
+        if (ev.touches.length === 2) {
+          drawing = false;
+          panning = false;
+          const dx = ev.touches[0].clientX - ev.touches[1].clientX;
+          const dy = ev.touches[0].clientY - ev.touches[1].clientY;
+          pinchStartDist = Math.hypot(dx, dy);
+          pinchStartZoom = zoom;
+        }
+      }, { passive: true });
+      stage.addEventListener('touchmove', (ev) => {
+        if (ev.touches.length === 2 && pinchStartDist > 0) {
+          ev.preventDefault();
+          const dx = ev.touches[0].clientX - ev.touches[1].clientX;
+          const dy = ev.touches[0].clientY - ev.touches[1].clientY;
+          setZoom(pinchStartZoom * (Math.hypot(dx, dy) / pinchStartDist));
+        }
+      }, { passive: false });
 
       const setCanvasFromImg = (img) => {
         baseImg = img;
@@ -3358,6 +3413,14 @@
 
       canvas.addEventListener('pointerdown', (ev) => {
         if (!baseImg) return;
+        if (tool === 'hand' || ev.button === 1) {
+          panning = true;
+          panStartX = ev.clientX - panX;
+          panStartY = ev.clientY - panY;
+          applyTransform();
+          canvas.setPointerCapture(ev.pointerId);
+          return;
+        }
         const [x, y] = getPos(ev);
         if (tool === 'text') {
           const txt = prompt('Введите пометку (например: «нет осевой», «проверить Vэк»):');
@@ -3373,6 +3436,12 @@
         canvas.setPointerCapture(ev.pointerId);
       });
       canvas.addEventListener('pointermove', (ev) => {
+        if (panning) {
+          panX = ev.clientX - panStartX;
+          panY = ev.clientY - panStartY;
+          applyTransform();
+          return;
+        }
         if (!drawing) return;
         const [x, y] = getPos(ev);
         if (tool === 'pen') {
@@ -3383,6 +3452,11 @@
         }
       });
       canvas.addEventListener('pointerup', (ev) => {
+        if (panning) {
+          panning = false;
+          applyTransform();
+          return;
+        }
         if (!drawing) return;
         drawing = false;
         const [x, y] = getPos(ev);
@@ -3395,6 +3469,7 @@
         tool = b.dataset.tool;
         am.querySelectorAll('.ann-tool').forEach(x => x.className = 'btn-flat ann-tool');
         b.className = 'btn-primary ann-tool';
+        applyTransform();
       }));
       am.querySelectorAll('.ann-color').forEach(b => b.addEventListener('click', () => {
         color = b.dataset.color;
