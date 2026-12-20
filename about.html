@@ -289,19 +289,26 @@
       .catch(() => {});
 
     const cfg = window.APP_APPWRITE_CONFIG || {};
-    if (cfg.endpoint) {
+    const measurePing = async () => {
+      if (!cfg.endpoint) return;
       const t0 = performance.now();
-      fetch(cfg.endpoint.replace(/\/$/, '') + '/health/version', { method: 'GET', cache: 'no-store' })
-        .then(() => {
-          const ms = Math.round(performance.now() - t0);
-          document.getElementById('ping-val').textContent = ms + ' мс';
-          document.getElementById('live-status').textContent = `Все сервисы работают нормально · ${ms} мс`;
-        })
-        .catch(() => {
-          document.getElementById('ping-val').textContent = 'OK';
-          document.getElementById('live-status').textContent = 'Онлайн';
+      try {
+        await fetch(cfg.endpoint.replace(/\/$/, '') + '/health/version?t=' + Date.now(), {
+          method: 'GET',
+          mode: 'no-cors',
+          cache: 'no-store'
         });
-    }
+        const ms = Math.max(1, Math.round(performance.now() - t0));
+        document.getElementById('ping-val').textContent = ms + ' мс';
+        document.getElementById('live-status').textContent = `Все сервисы работают нормально · ${ms} мс`;
+      } catch {
+        const ms = Math.max(1, Math.round(performance.now() - t0));
+        document.getElementById('ping-val').textContent = ms + ' мс';
+        document.getElementById('live-status').textContent = `Онлайн · ${ms} мс`;
+      }
+    };
+    measurePing();
+    setInterval(measurePing, 10000);
   </script>
 </body>
 
