@@ -158,6 +158,85 @@ export function compressImageFile(file, maxWidth = 1000, quality = 0.68, targetM
   });
 }
 
+export function rotateDataUrl90(dataUrl, deg = 90) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onerror = () => reject(new Error('Не удалось повернуть изображение'));
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const swap = Math.abs(deg) % 180 === 90;
+      canvas.width = swap ? img.height : img.width;
+      canvas.height = swap ? img.width : img.height;
+      const ctx = canvas.getContext('2d');
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((deg * Math.PI) / 180);
+      ctx.drawImage(img, -img.width / 2, -img.height / 2);
+      resolve(canvas.toDataURL('image/jpeg', 0.72));
+    };
+    img.src = dataUrl;
+  });
+}
+
+export function analyzeImageQuality(dataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onerror = () => resolve({ ok: true, warnings: [] });
+    img.onload = () => {
+      const warnings = [];
+      const origW = img.naturalWidth || img.width;
+      const origH = img.naturalHeight || img.height;
+      if (Math.max(origW, origH) < 420) {
+        warnings.push(`Низкое разрешение (${origW}×${origH} px)`);
+      }
+      const maxS = 220;
+      const scale = Math.max(origW, origH) > maxS ? maxS / Math.max(origW, origH) : 1;
+      const w = Math.max(8, Math.round(origW * scale));
+      const h = Math.max(8, Math.round(origH * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      const data = ctx.getImageData(0, 0, w, h).data;
+      const gray = new Float32Array(w * h);
+      let sum = 0;
+      for (let i = 0; i < w * h; i++) {
+        const g = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+        gray[i] = g;
+        sum += g;
+      }
+      const brightness = sum / (w * h);
+      if (brightness < 65) warnings.push('Снимок слишком тёмный — лучше переснять при хорошем свете');
+      else if (brightness > 244) warnings.push('Снимок сильно пересвечен');
+
+      // Variance of Laplacian for blur detection
+      let lapSum = 0, lapSq = 0, count = 0;
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const idx = y * w + x;
+          const lap = -4 * gray[idx] + gray[idx - 1] + gray[idx + 1] + gray[idx - w] + gray[idx + w];
+          lapSum += lap;
+          lapSq += lap * lap;
+          count++;
+        }
+      }
+      const mean = count ? lapSum / count : 0;
+      const sharpness = count ? lapSq / count - mean * mean : 999;
+      if (sharpness < 70) warnings.push('Снимок может быть размытым — проверьте читаемость текста/размеров');
+
+      resolve({
+        ok: warnings.length === 0,
+        warnings,
+        brightness: Math.round(brightness),
+        sharpness: Math.round(sharpness),
+        width: origW,
+        height: origH
+      });
+    };
+    img.src = dataUrl;
+  });
+}
+
 export function readFileAsDataUrl(file, maxBytes = 2.5 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     if (file.size > maxBytes) {

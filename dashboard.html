@@ -1065,6 +1065,8 @@
       setDemoSessionUser,
       assignmentMatchesCadet,
       compressImageFile,
+      rotateDataUrl90,
+      analyzeImageQuality,
       getTestQuestions,
       getTestSettings,
       getHomeworkSettings,
@@ -1774,7 +1776,7 @@
           if (!file) return;
           const dataUrl = await compressImageFile(file);
           photoMap[qidx] = dataUrl;
-          document.getElementById(`photo-prev-${qidx}`).innerHTML = `<img class="preview-img" src="${dataUrl}" alt="Предпросмотр">`;
+          renderPhotoTools(document.getElementById(`photo-prev-${qidx}`), () => photoMap[qidx], (next) => { photoMap[qidx] = next; });
           updateTestProgress();
         });
       });
@@ -1997,7 +1999,7 @@
             const f = fileInp.files?.[0];
             if (!f) return;
             photoData = await compressImageFile(f);
-            prev.innerHTML = `<img class="preview-img" src="${photoData}" alt="Фото ДЗ">`;
+            renderPhotoTools(prev, () => photoData, (next) => { photoData = next; });
           });
         }
         form.addEventListener('submit', async (e) => {
@@ -2026,6 +2028,37 @@
           renderAll();
         });
       });
+    }
+
+    async function renderPhotoTools(container, getData, setData) {
+      if (!container) return;
+      const cur = getData();
+      if (!cur) { container.innerHTML = ''; return; }
+      container.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:6px;">
+          <img class="preview-img" src="${cur}" alt="Предпросмотр" style="max-height:280px; width:auto; border-radius:8px; border:1px solid var(--border); align-self:flex-start;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <button type="button" class="btn-flat rotate-photo-btn" style="padding:5px 11px; font-size:12.5px;">↻ Повернуть на 90°</button>
+            <span class="photo-q-badge" style="font-size:12px; color:var(--muted);">Проверка качества...</span>
+          </div>
+        </div>`;
+      container.querySelector('.rotate-photo-btn').addEventListener('click', async () => {
+        try {
+          const rotated = await rotateDataUrl90(getData(), 90);
+          setData(rotated);
+          renderPhotoTools(container, getData, setData);
+        } catch (err) {
+          showToast('Не удалось повернуть фото: ' + (err?.message || ''), 'error');
+        }
+      });
+      const q = await analyzeImageQuality(cur);
+      const badge = container.querySelector('.photo-q-badge');
+      if (!badge) return;
+      if (q.ok) {
+        badge.innerHTML = `<span class="badge ok">✓ Качество хорошее${q.width ? ` (${q.width}×${q.height})` : ''}</span>`;
+      } else {
+        badge.innerHTML = `<span class="badge warn">⚠️ ${escapeHtml(q.warnings.join(' · '))}</span>`;
+      }
     }
 
     async function saveSubmission(payload) {
