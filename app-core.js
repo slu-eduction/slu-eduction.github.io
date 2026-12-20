@@ -661,7 +661,7 @@ export function saveDemoStore(store) {
     localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(store));
     return true;
   } catch (err) {
-    showToast('Превышен лимит локального хранилища браузера. Удалите старые медиафайлы или подключите Supabase.', 'error');
+    showToast('Превышен лимит локального хранилища браузера. Удалите старые медиафайлы или используйте Appwrite Cloud.', 'error');
     return false;
   }
 }
