@@ -209,7 +209,7 @@ export function analyzeImageQuality(dataUrl) {
       if (brightness < 65) warnings.push('Снимок слишком тёмный — лучше переснять при хорошем свете');
       else if (brightness > 244) warnings.push('Снимок сильно пересвечен');
 
-      // Variance of Laplacian for blur detection
+      // Дисперсия лапласиана: чем она ниже, тем меньше резких переходов — снимок размыт
       let lapSum = 0, lapSq = 0, count = 0;
       for (let y = 1; y < h - 1; y++) {
         for (let x = 1; x < w - 1; x++) {
@@ -359,6 +359,8 @@ export function applyTheme(theme, btnEl = null) {
   const t = theme === 'dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', t);
   try { localStorage.setItem(THEME_KEY, t); } catch {}
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#0d1420' : '#f4f6f9');
   if (btnEl) {
     btnEl.textContent = t === 'dark' ? '☀ Светлая' : '☾ Тёмная';
     btnEl.setAttribute('aria-label', t === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему');
@@ -382,33 +384,212 @@ export function showToast(message, type = 'ok') {
   if (!stack) {
     stack = document.createElement('div');
     stack.id = 'app-toast-stack';
+    stack.className = 'toast-stack';
     stack.setAttribute('aria-live', 'polite');
-    stack.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2000;display:flex;flex-direction:column;gap:8px;max-width:min(360px,calc(100vw - 32px));pointer-events:none;';
     document.body.appendChild(stack);
   }
+  const kind = type === 'error' || type === 'warn' ? type : 'ok';
   const el = document.createElement('div');
-  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-  const bg = isDark
-    ? (type === 'error' ? '#450a0a' : type === 'warn' ? '#451a03' : '#064e3b')
-    : (type === 'error' ? '#fef2f2' : type === 'warn' ? '#fffbeb' : '#ecfdf5');
-  const fg = isDark
-    ? (type === 'error' ? '#fca5a5' : type === 'warn' ? '#fcd34d' : '#6ee7b7')
-    : (type === 'error' ? '#b91c1c' : type === 'warn' ? '#b45309' : '#047857');
-  const bd = isDark
-    ? (type === 'error' ? '#7f1d1d' : type === 'warn' ? '#78350f' : '#065f46')
-    : (type === 'error' ? '#fecaca' : type === 'warn' ? '#fde68a' : '#a7f3d0');
+  el.className = `toast toast--${kind}`;
+  el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
   el.textContent = message;
-  el.style.cssText = `background:${bg};color:${fg};border:1.5px solid ${bd};padding:11px 15px;border-radius:11px;font-size:13px;font-weight:600;box-shadow:0 10px 28px rgba(0,0,0,0.22);pointer-events:auto;opacity:0;transform:translateY(12px) scale(0.98);transition:opacity 0.25s cubic-bezier(0.22,1,0.36,1),transform 0.25s cubic-bezier(0.22,1,0.36,1);`;
   stack.appendChild(el);
-  requestAnimationFrame(() => {
-    el.style.opacity = '1';
-    el.style.transform = 'translateY(0) scale(1)';
-  });
+  requestAnimationFrame(() => el.classList.add('is-shown'));
+  // Ошибки висят дольше: их обычно нужно дочитать до конца
   setTimeout(() => {
-    el.style.opacity = '0';
-    el.style.transform = 'translateY(8px) scale(0.98)';
+    el.classList.remove('is-shown');
     setTimeout(() => el.remove(), 260);
-  }, 3200);
+  }, kind === 'error' ? 6000 : 3200);
+}
+
+// Перевод ошибок Appwrite и сети в понятный русский текст.
+// Свои сообщения (на русском) пропускаем как есть.
+const APPWRITE_ERRORS_RU = {
+  user_invalid_credentials: 'Неверный email или пароль',
+  user_unauthorized: 'Недостаточно прав для этого действия',
+  general_unauthorized_scope: 'Недостаточно прав для этого действия',
+  user_session_already_exists: 'Вы уже вошли в систему',
+  user_already_exists: 'Пользователь с таким email уже зарегистрирован',
+  user_email_already_exists: 'Пользователь с таким email уже зарегистрирован',
+  user_blocked: 'Аккаунт заблокирован',
+  user_not_found: 'Пользователь не найден',
+  user_invalid_token: 'Ссылка устарела или недействительна — запросите новую',
+  user_password_mismatch: 'Пароли не совпадают',
+  password_recently_used: 'Этот пароль уже использовался — придумайте новый',
+  password_personal_data: 'Пароль не должен содержать имя или email',
+  user_password_reset_required: 'Нужно сменить пароль через «Забыли пароль?»',
+  user_email_not_verified: 'Email ещё не подтверждён — проверьте почту',
+  general_rate_limit_exceeded: 'Слишком много попыток. Подождите минуту и повторите',
+  document_not_found: 'Запись не найдена — возможно, её уже удалили',
+  storage_file_not_found: 'Файл не найден — возможно, его уже удалили',
+  document_invalid_structure: 'Некорректные данные — проверьте заполнение полей',
+  document_already_exists: 'Такая запись уже существует',
+  storage_file_type_unsupported: 'Этот тип файла не поддерживается',
+  storage_invalid_file_size: 'Файл слишком большой',
+  general_argument_invalid: 'Некорректные данные — проверьте заполнение полей',
+  function_not_found: 'Серверная функция не найдена',
+  general_service_disabled: 'Сервис временно отключён'
+};
+
+export function humanizeError(err, fallback = 'Не удалось выполнить действие. Повторите попытку') {
+  if (!err) return fallback;
+  const msg = String(err.message || err || '');
+  if (/[А-Яа-яЁё]/.test(msg)) return msg;
+  if (err.type && APPWRITE_ERRORS_RU[err.type]) return APPWRITE_ERRORS_RU[err.type];
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(msg)) {
+    return 'Нет связи с сервером. Проверьте интернет';
+  }
+  const code = Number(err.code || 0);
+  if (code === 401 || /not authorized|unauthorized|missing scope/i.test(msg)) return 'Недостаточно прав для этого действия';
+  if (code === 404) return 'Запись не найдена — возможно, её уже удалили';
+  if (code === 409) return 'Такая запись уже существует';
+  if (code === 429) return APPWRITE_ERRORS_RU.general_rate_limit_exceeded;
+  if (code >= 500) return 'Сервер временно недоступен. Повторите позже';
+  return fallback;
+}
+
+// Модальные окна вместо системных alert/confirm
+function openDialog({ title = '', message = '', danger = false, okText = 'OK', cancelText = '' }) {
+  return new Promise((resolve) => {
+    const prevFocus = document.activeElement;
+    const overlay = document.createElement('div');
+    overlay.className = 'dlg-overlay';
+    overlay.innerHTML = `
+      <div class="dlg${danger ? ' dlg--danger' : ''}" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby="dlg-msg">
+        <div class="dlg-title" id="dlg-title"></div>
+        <div class="dlg-msg" id="dlg-msg"></div>
+        <div class="dlg-actions">
+          ${cancelText ? '<button type="button" class="dlg-btn dlg-btn--ghost" data-act="cancel"></button>' : ''}
+          <button type="button" class="dlg-btn ${danger ? 'dlg-btn--danger' : 'dlg-btn--primary'}" data-act="ok"></button>
+        </div>
+      </div>`;
+    overlay.querySelector('.dlg-title').textContent = title;
+    overlay.querySelector('.dlg-msg').textContent = message;
+    overlay.querySelector('[data-act="ok"]').textContent = okText;
+    const cancelBtn = overlay.querySelector('[data-act="cancel"]');
+    if (cancelBtn) cancelBtn.textContent = cancelText;
+
+    const close = (result) => {
+      document.removeEventListener('keydown', onKey, true);
+      overlay.classList.remove('is-shown');
+      setTimeout(() => overlay.remove(), 180);
+      if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
+      resolve(result);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); close(false); }
+      if (e.key === 'Enter' && !cancelText) { e.preventDefault(); close(true); }
+    };
+    overlay.addEventListener('click', (e) => {
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (act === 'ok') close(true);
+      else if (act === 'cancel' || e.target === overlay) close(false);
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => overlay.classList.add('is-shown'));
+    // На опасных действиях фокус ставим на «Отмена», чтобы случайный Enter ничего не удалил
+    (danger && cancelBtn ? cancelBtn : overlay.querySelector('[data-act="ok"]')).focus();
+  });
+}
+
+export function confirmDialog(message, { title = 'Подтвердите действие', okText = 'Подтвердить', cancelText = 'Отмена', danger = false } = {}) {
+  return openDialog({ title, message, okText, cancelText, danger });
+}
+
+export function alertDialog(message, { title = 'Внимание', okText = 'Понятно', danger = false } = {}) {
+  return openDialog({ title, message, okText, danger }).then(() => undefined);
+}
+
+// Привязка «группа → курсы» хранится JSON-строкой в записи group_registry.
+// Возвращаем и карту, и признак ошибки, чтобы интерфейс мог честно сказать о сбое.
+export function parseGroupCoursesMap(assignmentsList) {
+  const reg = (assignmentsList || []).find(a => a && a.kind === 'group_registry');
+  if (!reg) return { map: {}, error: null };
+  const raw = typeof reg.description === 'string' ? reg.description.trim() : '';
+  if (!raw) return { map: {}, error: null };
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { map: {}, error: 'Неверный формат списка курсов групп' };
+    }
+    return { map: parsed, error: null };
+  } catch {
+    return { map: {}, error: 'Список курсов групп повреждён' };
+  }
+}
+
+// Отметки «последний просмотр» храним в настройках аккаунта Appwrite (prefs),
+// чтобы бейджи совпадали на телефоне и компьютере. localStorage — только запасной вариант.
+export async function getSeenMark(aw, key) {
+  let local = '';
+  try { local = localStorage.getItem(key) || ''; } catch { /* приватный режим */ }
+  if (!aw) return local;
+  try {
+    const prefs = await aw.account.getPrefs();
+    const remote = typeof prefs?.[key] === 'string' ? prefs[key] : '';
+    return remote > local ? remote : local;
+  } catch {
+    return local;
+  }
+}
+
+export async function setSeenMark(aw, key, iso = new Date().toISOString()) {
+  try { localStorage.setItem(key, iso); } catch { /* приватный режим */ }
+  if (!aw) return;
+  try {
+    const prefs = await aw.account.getPrefs();
+    await aw.account.updatePrefs({ ...(prefs || {}), [key]: iso });
+  } catch (err) {
+    console.warn('Не удалось сохранить отметку просмотра в профиле:', err);
+  }
+}
+
+// Удаление файлов работы из хранилища. 404 считаем успехом (файла уже нет).
+export function extractStorageFileIds(submission) {
+  const rx = /\/files\/([a-zA-Z0-9_-]+)\/view/g;
+  const blob = (submission?.attachment_url || '') + ' ' +
+    (typeof submission?.answers === 'string' ? submission.answers : JSON.stringify(submission?.answers || []));
+  const ids = new Set();
+  let m;
+  while ((m = rx.exec(blob)) !== null) ids.add(m[1]);
+  return [...ids];
+}
+
+export async function deleteStorageFiles(aw, fileIds) {
+  const failed = [];
+  for (const id of fileIds) {
+    try {
+      await aw.storage.deleteFile(aw.cfg.bucketId, id);
+    } catch (err) {
+      if (Number(err?.code) !== 404) failed.push({ id, err });
+    }
+  }
+  return failed;
+}
+
+export function emptyStateHtml(title, text = '', icon = 'inbox') {
+  const icons = {
+    inbox: '<path d="M4 13h4l2 3h4l2-3h4"/><path d="M5 5h14l2 8v6H3v-6z"/>',
+    book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>',
+    check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v4"/><path d="M12 17h.01"/>'
+  };
+  return `<div class="empty-state">
+    <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[icon] || icons.inbox}</svg>
+    <div class="empty-title">${escapeHtml(title)}</div>
+    ${text ? `<div class="empty-text">${escapeHtml(text)}</div>` : ''}
+  </div>`;
+}
+
+export function skeletonCardsHtml(count = 4) {
+  return Array.from({ length: count }, () => `
+    <div class="card skeleton-card" aria-hidden="true">
+      <div class="sk sk-line" style="width:38%"></div>
+      <div class="sk sk-line sk-lg" style="width:72%"></div>
+      <div class="sk sk-line" style="width:90%"></div>
+    </div>`).join('');
 }
 
 function createInitialDemoStore() {

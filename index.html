@@ -4,7 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f4f6f9">
   <link rel="icon" type="image/jpeg" href="slu-logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <title>Вход и регистрация — Учебная платформа</title>
   <style>
     :root {
@@ -706,6 +710,7 @@
       background: var(--subtle);
     }
   </style>
+  <link rel="stylesheet" href="ui.css">
 </head>
 
 <body>
@@ -786,11 +791,11 @@
       <form id="recovery-confirm-form" class="form">
         <div class="field">
           <label for="rec-new-pass">Новый пароль (от 8 символов)</label>
-          <input id="rec-new-pass" type="password" minlength="8" placeholder="Введите новый пароль" required>
+          <input id="rec-new-pass" type="password" minlength="8" placeholder="Введите новый пароль" autocomplete="new-password" required>
         </div>
         <div class="field">
           <label for="rec-new-pass2">Повторите новый пароль</label>
-          <input id="rec-new-pass2" type="password" minlength="8" placeholder="Повторите пароль" required>
+          <input id="rec-new-pass2" type="password" minlength="8" placeholder="Повторите пароль" autocomplete="new-password" required>
         </div>
         <button id="rec-confirm-submit" class="btn-primary" type="submit">Сохранить новый пароль</button>
       </form>
@@ -876,6 +881,7 @@
     import {
       initTheme,
       getAppwriteClient,
+      humanizeError,
       getDemoStore,
       saveDemoStore,
       getDemoSessionUser,
@@ -1013,7 +1019,7 @@
                 await aw.account.deleteSession('current').catch(() => { });
                 showMsg('Письмо с подтверждением отправлено повторно. Проверьте почту и папку «Спам».', 'ok');
               } catch (e2) {
-                showMsg('Не удалось отправить письмо: ' + (e2?.message || ''), 'error');
+                showMsg('Не удалось отправить письмо: ' + humanizeError(e2), 'error');
               }
             };
           }
@@ -1039,7 +1045,7 @@
         redirectByRole(prof.role);
       } catch (err) {
         btn.disabled = false;
-        showMsg('Ошибка входа: ' + (err?.message || 'проверьте email, пароль и настройки Appwrite.'), 'error');
+        showMsg('Ошибка входа: ' + humanizeError(err, 'проверьте email и пароль.'), 'error');
       }
     });
 
@@ -1141,7 +1147,9 @@
           try {
             await aw.account.createVerification(window.location.origin + window.location.pathname);
             verifSent = true;
-          } catch { }
+          } catch (err) {
+            console.warn('Не удалось отправить письмо подтверждения:', err);
+          }
         }
         await aw.account.deleteSession('current').catch(() => { });
         regForm.reset();
@@ -1152,7 +1160,7 @@
           'ok'
         );
       } catch (err) {
-        showMsg('Ошибка регистрации: ' + (err?.message || 'проверьте данные.'), 'error');
+        showMsg('Ошибка регистрации: ' + humanizeError(err, 'проверьте введённые данные.'), 'error');
       } finally {
         btn.disabled = false;
       }
@@ -1186,7 +1194,7 @@
         await aw.account.createRecovery(email, window.location.origin + window.location.pathname + '?recovery=1');
         showMsg('Ссылка для сброса пароля отправлена на ' + email + '. Проверьте входящие и папку «Спам».', 'ok');
       } catch (err) {
-        showMsg('Ошибка отправки: ' + (err?.message || 'проверьте email.'), 'error');
+        showMsg('Ошибка отправки: ' + humanizeError(err, 'проверьте email.'), 'error');
       } finally {
         btn.disabled = false;
       }
@@ -1213,7 +1221,7 @@
             showOnlyForm(loginForm);
             showMsg('✓ Пароль успешно изменён! Теперь войдите с новым паролем.', 'ok');
           } catch (err) {
-            showMsg('Ошибка сброса пароля: ' + (err?.message || 'ссылка устарела.'), 'error');
+            showMsg('Ошибка сброса пароля: ' + humanizeError(err, 'ссылка устарела.'), 'error');
           } finally {
             btn.disabled = false;
           }
@@ -1225,7 +1233,7 @@
             showMsg('✓ Почта успешно подтверждена! Теперь можно войти в кабинет.', 'ok');
           })
           .catch((err) => {
-            showMsg('Не удалось подтвердить почту: ' + (err?.message || 'ссылка устарела.'), 'error');
+            showMsg('Не удалось подтвердить почту: ' + humanizeError(err, 'ссылка устарела.'), 'error');
           });
       }
     }
@@ -1242,7 +1250,9 @@
         if (doc && typeof doc.description === 'string' && doc.description.trim().startsWith('{')) {
           return { ...def, ...JSON.parse(doc.description) };
         }
-      } catch { }
+      } catch (err) {
+        console.warn('Не удалось загрузить системные настройки:', err);
+      }
       return def;
     }
 

@@ -4,7 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f4f6f9">
   <link rel="icon" type="image/jpeg" href="slu-logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <title>Кабинет курсанта — Учебная платформа</title>
   <style>
     :root {
@@ -917,9 +921,10 @@
       padding-top: 20px;
     }
   </style>
+  <link rel="stylesheet" href="ui.css">
 </head>
 
-<body>
+<body class="has-bottom-nav">
   <header class="topbar">
     <div class="brand">
       <img src="slu-logo.jpg" alt="СЛУ ГА"
@@ -962,35 +967,66 @@
   </header>
 
   <main class="container">
-    <section class="stats-row">
-      <div class="stat-card">
-        <div class="stat-label">Изучено лекций</div>
-        <div class="stat-val" id="stat-lectures">0 / 0</div>
-        <div class="stat-sub">Назначенные курсы и лекции</div>
+    <section class="hero-summary" aria-label="Сводка успеваемости">
+      <div class="hero-card hero-card--progress">
+        <div class="ring" aria-hidden="true">
+          <svg viewBox="0 0 64 64">
+            <circle class="ring-bg" cx="32" cy="32" r="26"></circle>
+            <circle class="ring-fg" id="hero-ring-fg" cx="32" cy="32" r="26" stroke-dasharray="163.36" stroke-dashoffset="163.36"></circle>
+          </svg>
+          <span class="ring-num" id="hero-ring-num">0%</span>
+        </div>
+        <div style="min-width:0;">
+          <div class="hero-label">Прогресс по курсам</div>
+          <div class="hero-value mono" id="stat-lectures">0 / 0</div>
+          <div class="hero-sub" id="stat-pending-sub">Загрузка заданий...</div>
+          <div class="hero-sub" style="display:none;" id="stat-tasks">0</div>
+        </div>
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Средняя оценка</div>
-        <div class="stat-val" id="stat-avg">—</div>
-        <div class="stat-sub" id="stat-graded-sub">Проверенных работ: 0</div>
-        <div id="stat-subject-avgs" style="display:flex; gap:5px; flex-wrap:wrap; margin-top:8px;"></div>
+
+      <div class="hero-card hero-card--deadline" id="hero-deadline-card">
+        <div style="min-width:0;">
+          <div class="hero-label">Ближайший дедлайн</div>
+          <div class="hero-value" id="hero-deadline-val">—</div>
+          <div class="hero-sub" id="hero-deadline-sub">Все сроки соблюдены</div>
+        </div>
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Тесты и ДЗ</div>
-        <div class="stat-val" id="stat-tasks">0</div>
-        <div class="stat-sub" id="stat-pending-sub">На проверке: 0</div>
+
+      <div class="hero-card hero-card--grade">
+        <div class="hero-grade-num grade-4" id="hero-last-grade" title="Последняя оценка">—</div>
+        <div style="min-width:0;">
+          <div class="hero-label">Средний балл</div>
+          <div class="hero-value mono" id="stat-avg">—</div>
+          <div class="hero-sub" id="stat-graded-sub">Проверенных работ: 0</div>
+          <div id="stat-subject-avgs" style="display:flex; gap:5px; flex-wrap:wrap; margin-top:6px;"></div>
+        </div>
       </div>
     </section>
 
     <nav class="main-tabs" role="tablist" aria-label="Разделы кабинета курсанта">
-      <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="courses">Курсы</button>
-      <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="lectures">Лекции и
-        материалы</button>
-      <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="tests">Тесты по дисциплинам <span
-          class="nav-dot-badge" id="badge-tests" style="display:none;">0</span></button>
-      <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="homework">Домашние задания <span
-          class="nav-dot-badge" id="badge-homework" style="display:none;">0</span></button>
-      <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="grades">Мои оценки <span
-          class="nav-dot-badge" id="badge-grades" style="display:none; background:#16a34a;">0</span></button>
+      <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="courses">
+        <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span class="tab-long">Курсы</span><span class="tab-short">Курсы</span>
+      </button>
+      <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="lectures">
+        <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg>
+        <span class="tab-long">Лекции и материалы</span><span class="tab-short">Лекции</span>
+      </button>
+      <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="tests">
+        <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span class="tab-long">Тесты по дисциплинам</span><span class="tab-short">Тесты</span>
+        <span class="nav-dot-badge" id="badge-tests" style="display:none;">0</span>
+      </button>
+      <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="homework">
+        <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+        <span class="tab-long">Домашние задания</span><span class="tab-short">ДЗ</span>
+        <span class="nav-dot-badge" id="badge-homework" style="display:none;">0</span>
+      </button>
+      <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="grades">
+        <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+        <span class="tab-long">Мои оценки</span><span class="tab-short">Оценки</span>
+        <span class="nav-dot-badge" id="badge-grades" style="display:none;">0</span>
+      </button>
     </nav>
 
     <!-- 1. Курсы (Сводка по дисциплинам) -->
@@ -1030,7 +1066,7 @@
         <div class="filter-row" id="grade-subject-filters"></div>
         <button type="button" class="btn-flat" id="print-grade-report-btn" style="padding:7px 13px; font-size:13px;">🖨️ Личная ведомость / PDF</button>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap responsive">
         <table>
           <thead>
             <tr>
@@ -1073,6 +1109,13 @@
       getHomeworkSettings,
       renderMediaBlock,
       showToast,
+      humanizeError,
+      alertDialog,
+      parseGroupCoursesMap,
+      getSeenMark,
+      setSeenMark,
+      emptyStateHtml,
+      skeletonCardsHtml,
       debounce,
       escapeHtml,
       formatDate
@@ -1089,6 +1132,8 @@
     let selectedHwSubject = 'Все';
     let selectedGradeSubject = 'Все';
     let groupCoursesMap = {};
+    let groupCoursesError = null;
+    let lastSeenGradeTs = '';
     let activeTestTimer = null;
 
     // Навигация по вкладкам (с поддержкой клавиатуры)
@@ -1127,6 +1172,14 @@
     });
 
     async function init() {
+      const sk = skeletonCardsHtml(4);
+      const coursesGrid = document.getElementById('courses-summary-grid');
+      const testList = document.getElementById('test-list-view');
+      const hwList = document.getElementById('homework-list');
+      if (coursesGrid) coursesGrid.innerHTML = sk;
+      if (testList) testList.innerHTML = sk;
+      if (hwList) hwList.innerHTML = sk;
+
       if (aw) {
         try {
           const user = await aw.account.get();
@@ -1141,7 +1194,6 @@
             return;
           }
           currentUser = prof;
-          // mode-label replaced by LIVE status
 
           const [progRes, assignRes, subsRes] = await Promise.all([
             aw.databases.listDocuments(aw.cfg.databaseId, aw.cfg.collections.topic_progress, [
@@ -1160,10 +1212,9 @@
           ]);
           topicProgress = new Set((progRes.documents || []).filter(r => r.completed).map(r => r.topic_id));
           const rawAssign = (assignRes.documents || []).map(parseAssignmentDoc);
-          const reg = rawAssign.find(a => a.kind === 'group_registry');
-          if (reg && typeof reg.description === 'string' && reg.description.trim().startsWith('{')) {
-            try { groupCoursesMap = JSON.parse(reg.description); } catch { }
-          }
+          const gc = parseGroupCoursesMap(rawAssign);
+          groupCoursesMap = gc.map;
+          groupCoursesError = gc.error;
           const sysRow = rawAssign.find(a => a.kind === 'system_config');
           if (sysRow && typeof sysRow.description === 'string' && sysRow.description.trim().startsWith('{')) {
             try {
@@ -1175,7 +1226,9 @@
               if (window.__sysConfig.accentColor) {
                 document.documentElement.style.setProperty('--accent', window.__sysConfig.accentColor);
               }
-            } catch { }
+            } catch (err) {
+              console.warn('Ошибка разбора системных настроек:', err);
+            }
           }
           assignments = rawAssign.filter(a => assignmentMatchesCadet(a, currentUser));
           submissions = (subsRes.documents || []).map(parseSubmissionDoc);
@@ -1197,14 +1250,18 @@
         const modeEl = document.getElementById('mode-label');
         if (modeEl) modeEl.textContent = 'Демо-режим (локально)';
         const store = getDemoStore();
-        const reg = (store.assignments || []).find(a => a.kind === 'group_registry');
-        if (reg && typeof reg.description === 'string' && reg.description.trim().startsWith('{')) {
-          try { groupCoursesMap = JSON.parse(reg.description); } catch { }
-        }
+        const gc = parseGroupCoursesMap(store.assignments || []);
+        groupCoursesMap = gc.map;
+        groupCoursesError = gc.error;
         topicProgress = new Set(store.topic_progress.filter(r => r.user_id === currentUser.id && r.completed).map(r => r.topic_id));
         assignments = store.assignments.filter(a => assignmentMatchesCadet(a, currentUser));
         submissions = store.submissions.filter(s => s.user_id === currentUser.id);
       }
+
+      if (groupCoursesError) {
+        showToast(groupCoursesError + '. Сообщите преподавателю.', 'error');
+      }
+      lastSeenGradeTs = await getSeenMark(aw, 'cadet_last_seen_grade_ts');
 
       document.getElementById('user-pill').innerHTML =
         `<b>${escapeHtml(currentUser.full_name)}</b> · ${escapeHtml(currentUser.course)} · Отд. ${escapeHtml(currentUser.class_unit)}`;
@@ -1226,7 +1283,13 @@
       const unlocked = getUnlockedSubjects();
       const coursesList = assignments.filter(a => a.kind === 'course' && unlocked.has(a.subject));
       const studiedCount = coursesList.filter(c => topicProgress.has(hashStringToInt(c.id))).length;
+      const pct = coursesList.length ? Math.round((studiedCount / coursesList.length) * 100) : 0;
       document.getElementById('stat-lectures').textContent = `${studiedCount} / ${coursesList.length}`;
+      const ringFg = document.getElementById('hero-ring-fg');
+      const ringNum = document.getElementById('hero-ring-num');
+      if (ringFg) ringFg.style.strokeDashoffset = String(163.36 * (1 - pct / 100));
+      if (ringNum) ringNum.textContent = `${pct}%`;
+
       const graded = submissions.filter(s => s.status === 'graded' && s.grade != null);
       const pending = submissions.filter(s => s.status === 'pending_review');
       const solvedIds = new Set(submissions.map(s => s.assignment_id));
@@ -1243,20 +1306,62 @@
 
       const badgeGrades = document.getElementById('badge-grades');
       if (badgeGrades) {
-        const lastSeenGrade = localStorage.getItem('cadet_last_seen_grade_ts') || '';
         const newGradedCount = submissions.filter(s => {
           if (s.status !== 'graded' || s.grade == null) return false;
           const ts = s.graded_at || s.submitted_at || '';
-          return ts && (!lastSeenGrade || ts > lastSeenGrade);
+          return ts && (!lastSeenGradeTs || ts > lastSeenGradeTs);
         }).length;
         badgeGrades.textContent = String(newGradedCount);
         badgeGrades.style.display = newGradedCount > 0 ? 'inline-flex' : 'none';
         if (!window.__gradesTabSeenBound) {
           window.__gradesTabSeenBound = true;
           document.querySelector('[data-tab="grades"]')?.addEventListener('click', () => {
-            localStorage.setItem('cadet_last_seen_grade_ts', new Date().toISOString());
+            lastSeenGradeTs = new Date().toISOString();
+            setSeenMark(aw, 'cadet_last_seen_grade_ts', lastSeenGradeTs);
             badgeGrades.style.display = 'none';
           });
+        }
+      }
+
+      // Ближайший дедлайн среди несданных ДЗ и тестов
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const upcoming = assignments
+        .filter(a => (a.kind === 'homework' || a.kind === 'test') && a.due_date && !solvedIds.has(a.id))
+        .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)));
+      const dlCard = document.getElementById('hero-deadline-card');
+      const dlVal = document.getElementById('hero-deadline-val');
+      const dlSub = document.getElementById('hero-deadline-sub');
+      if (dlCard && dlVal && dlSub) {
+        if (upcoming.length) {
+          const next = upcoming[0];
+          const overdue = String(next.due_date).slice(0, 10) < todayIso;
+          dlVal.textContent = next.title || 'Задание';
+          dlSub.textContent = `${overdue ? 'Просрочено · ' : 'До '} ${formatDate(next.due_date)} · ${next.subject}`;
+          dlCard.classList.toggle('is-overdue', overdue);
+          dlSub.classList.toggle('is-overdue', overdue);
+        } else {
+          dlVal.textContent = 'Нет срочных';
+          dlSub.textContent = totalUnsolved ? `Не решено заданий: ${totalUnsolved}` : 'Все задания сданы';
+          dlCard.classList.remove('is-overdue');
+          dlSub.classList.remove('is-overdue');
+        }
+      }
+
+      // Последняя оценка и средний балл
+      const lastGradeEl = document.getElementById('hero-last-grade');
+      if (lastGradeEl) {
+        const latest = [...graded].sort((a, b) => String(b.graded_at || b.submitted_at || '').localeCompare(String(a.graded_at || a.submitted_at || '')))[0];
+        if (latest) {
+          const g = Number(latest.grade);
+          const gCls = g === 5 ? 'grade-5' : g === 4 ? 'grade-4' : g === 3 ? 'grade-3' : 'grade-2';
+          lastGradeEl.className = `hero-grade-num ${gCls}`;
+          lastGradeEl.textContent = String(g);
+          const a = assignments.find(x => x.id === latest.assignment_id);
+          lastGradeEl.title = `Последняя оценка${a?.title ? ': ' + a.title : ''}`;
+        } else {
+          lastGradeEl.className = 'hero-grade-num grade-4';
+          lastGradeEl.textContent = '—';
+          lastGradeEl.title = 'Оценок пока нет';
         }
       }
 
@@ -1312,8 +1417,12 @@
       if (!box) return;
       const unlocked = getUnlockedSubjects();
       const allSubjects = [...unlocked];
+      if (groupCoursesError) {
+        box.innerHTML = emptyStateHtml('Не удалось загрузить список курсов', `${groupCoursesError}. Сообщите об этом преподавателю.`, 'alert').replace('empty-state', 'empty-state is-error');
+        return;
+      }
       if (!allSubjects.length) {
-        box.innerHTML = `<div class="card"><div class="card-desc">Преподаватель ещё не назначил вам ни одного курса.</div></div>`;
+        box.innerHTML = emptyStateHtml('Курсы пока не назначены', 'Когда преподаватель откроет доступ для вашего отделения, они появятся здесь.', 'book');
         return;
       }
       const solvedIds = new Set(submissions.map(s => s.assignment_id));
@@ -1413,7 +1522,11 @@
         }).join('');
       }
       if (!filtered.length) {
-        list.innerHTML = `<div class="card"><div class="card-desc">Преподаватель ещё не назначил вам лекции или курсы.</div></div>`;
+        list.innerHTML = emptyStateHtml(
+          q ? 'Ничего не найдено' : 'Лекции пока не добавлены',
+          q ? 'Попробуйте изменить запрос или фильтр по дисциплине.' : 'Преподаватель ещё не добавил материалы по выбранной дисциплине.',
+          'book'
+        );
         return;
       }
       list.innerHTML = filtered.map(c => {
@@ -1475,10 +1588,9 @@
             }
           } else {
             const store = getDemoStore();
-            const reg = (store.assignments || []).find(a => a.kind === 'group_registry');
-            if (reg && typeof reg.description === 'string' && reg.description.trim().startsWith('{')) {
-              try { groupCoursesMap = JSON.parse(reg.description); } catch { }
-            }
+            const gc = parseGroupCoursesMap(store.assignments || []);
+            groupCoursesMap = gc.map;
+            groupCoursesError = gc.error;
             const idx = store.topic_progress.findIndex(r => r.user_id === currentUser.id && r.topic_id === topicId);
             if (idx >= 0) store.topic_progress[idx].completed = next;
             else store.topic_progress.push({ user_id: currentUser.id, topic_id: topicId, completed: next, updated_at: new Date().toISOString() });
@@ -1570,7 +1682,7 @@
         (!q || (a.title || '').toLowerCase().includes(q) || (a.subject || '').toLowerCase().includes(q))
       );
       if (!tests.length) {
-        listView.innerHTML = `<div class="card"><div class="card-desc">По выбранной дисциплине пока нет доступных тестов.</div></div>`;
+        listView.innerHTML = emptyStateHtml('Нет доступных тестов', 'По выбранной дисциплине пока нет тестов.', 'check');
         return;
       }
 
@@ -1803,6 +1915,7 @@
 
       const testForm = document.getElementById('run-test-form');
       window.__antiCheatViolation = '';
+      window.__antiCheatReason = '';
       let acCleanup = () => { };
       if (antiCheatOn) {
         let triggered = false;
@@ -1811,10 +1924,11 @@
           triggered = true;
           acCleanup();
           window.__antiCheatViolation = `⚠️ ПОПЫТКА СПИСЫВАНИЯ: ${reason} (${new Date().toLocaleTimeString('ru-RU')})`;
+          window.__antiCheatReason = reason;
           if (document.fullscreenElement) {
             document.exitFullscreen().catch(() => { });
           }
-          alert(`Тест завершён автоматически!\nПричина: ${reason}.\nОтметка отправлена преподавателю.`);
+          // Сначала отправляем попытку, чтобы закрытие вкладки не сбросило отметку
           testForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
         };
         const onVis = () => { if (document.hidden) triggerViolation('Переключение вкладки или сворачивание окна'); };
@@ -1925,17 +2039,25 @@
           submitted_at: new Date().toISOString(),
           graded_at: needsReview ? null : new Date().toISOString()
         };
+        const violationReason = window.__antiCheatReason;
         window.__antiCheatViolation = '';
+        window.__antiCheatReason = '';
 
         const submitBtn = e.target.querySelector('button[type="submit"]');
         if (submitBtn) submitBtn.disabled = true;
         const ok = await saveSubmission(newSub);
         if (!ok) {
           if (submitBtn) submitBtn.disabled = false;
+          if (violationReason) {
+            alertDialog(`Причина: ${violationReason}.\nНе удалось отправить отметку на сервер — проверьте соединение.`, { title: 'Тест завершён автоматически', danger: true });
+          }
           return;
         }
-        showToast(needsReview ? 'Работа отправлена на проверку' : `Тест завершён! Оценка: ${computedGrade}`, 'ok');
+        showToast(needsReview ? 'Работа отправлена на проверку' : `Тест завершён! Оценка: ${computedGrade}`, violationReason ? 'warn' : 'ok');
         renderAll();
+        if (violationReason) {
+          alertDialog(`Причина: ${violationReason}.\nОтметка о попытке списывания отправлена преподавателю.`, { title: 'Тест завершён автоматически', danger: true });
+        }
         runnerView.innerHTML = `
           <div class="notice">
             ${needsReview
@@ -1957,7 +2079,7 @@
       const box = document.getElementById('homework-list');
       const hws = assignments.filter(a => a.kind === 'homework' && (selectedHwSubject === 'Все' || a.subject === selectedHwSubject));
       if (!hws.length) {
-        box.innerHTML = `<div class="card"><div class="card-desc">По выбранной дисциплине пока нет домашних заданий.</div></div>`;
+        box.innerHTML = emptyStateHtml('Нет домашних заданий', 'По выбранной дисциплине пока нет заданий.', 'inbox');
         return;
       }
 
@@ -2133,7 +2255,7 @@
           setData(rotated);
           renderPhotoTools(container, getData, setData);
         } catch (err) {
-          showToast('Не удалось повернуть фото: ' + (err?.message || ''), 'error');
+          showToast('Не удалось повернуть фото: ' + humanizeError(err), 'error');
         }
       });
       const q = await analyzeImageQuality(cur);
@@ -2206,15 +2328,14 @@
           submissions.unshift(parseSubmissionDoc(doc));
           return true;
         } catch (err) {
-          showToast('Ошибка отправки: ' + (err?.message || 'проверьте права Appwrite'), 'error');
+          showToast('Ошибка отправки: ' + humanizeError(err), 'error');
           return false;
         }
       } else {
         const store = getDemoStore();
-        const reg = (store.assignments || []).find(a => a.kind === 'group_registry');
-        if (reg && typeof reg.description === 'string' && reg.description.trim().startsWith('{')) {
-          try { groupCoursesMap = JSON.parse(reg.description); } catch { }
-        }
+        const gc = parseGroupCoursesMap(store.assignments || []);
+        groupCoursesMap = gc.map;
+        groupCoursesError = gc.error;
         const rec = { id: 'sub-' + Date.now(), ...payload };
         store.submissions.unshift(rec);
         const ok = saveDemoStore(store);
@@ -2246,16 +2367,16 @@
           ? `<span class="badge ok">Проверено</span>`
           : `<span class="badge warn">На проверке</span>`;
         const gradeStr = s.grade != null
-          ? `<b>${s.grade}</b>${s.auto_total ? ` (${s.auto_score}/${s.auto_total})` : ''}`
+          ? `<b class="mono">${s.grade}</b>${s.auto_total ? ` <span class="mono" style="color:var(--muted);">(${s.auto_score}/${s.auto_total})</span>` : ''}`
           : '—';
         return `
           <tr>
-            <td>${escapeHtml(a.subject || '—')}</td>
-            <td>${escapeHtml(a.title || 'Задание')}${a.variant ? ` (${escapeHtml(a.variant)})` : ''}</td>
-            <td>${statusBadge}</td>
-            <td>${gradeStr}</td>
-            <td>${escapeHtml(s.teacher_comment || '—')}</td>
-            <td>${formatDate(s.submitted_at)}</td>
+            <td data-label="Дисциплина">${escapeHtml(a.subject || '—')}</td>
+            <td class="td-main" data-label="Работа">${escapeHtml(a.title || 'Задание')}${a.variant ? ` (${escapeHtml(a.variant)})` : ''}</td>
+            <td data-label="Статус">${statusBadge}</td>
+            <td data-label="Оценка">${gradeStr}</td>
+            <td data-label="Комментарий">${escapeHtml(s.teacher_comment || '—')}</td>
+            <td data-label="Дата" class="mono">${formatDate(s.submitted_at)}</td>
           </tr>`;
       }).join('');
     }

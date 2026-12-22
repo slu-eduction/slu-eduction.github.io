@@ -4,7 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f4f6f9">
   <link rel="icon" type="image/jpeg" href="slu-logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <title>Кабинет преподавателя — Учебная платформа</title>
   <style>
     :root {
@@ -899,6 +903,7 @@
     .lecture-article tr:nth-child(even) td { background:rgba(255,255,255,0.02); }
     .lecture-article img { max-width:100%; height:auto; border-radius:10px; margin:8px auto; display:block; border:1px solid var(--border); background:#fff; padding:6px; box-shadow:0 4px 18px rgba(0,0,0,0.18); }
   </style>
+  <link rel="stylesheet" href="ui.css">
 </head>
 
 <body>
@@ -980,7 +985,7 @@
           style="padding:8px 12px; border:1px solid var(--border); border-radius:8px; min-width:250px;">
       </div>
 
-      <div class="table-wrap">
+      <div class="table-wrap responsive">
         <table>
           <thead>
             <tr>
@@ -1335,7 +1340,7 @@
     <section id="tab-stats" class="panel">
       <div class="card">
         <div class="card-title">Статистика по классным отделениям</div>
-        <div class="table-wrap">
+        <div class="table-wrap responsive">
           <table>
             <thead>
               <tr>
@@ -1363,7 +1368,7 @@
             <button type="button" id="export-csv-btn" class="btn-flat">Скачать ведомость (CSV)</button>
           </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap responsive">
           <table>
             <thead>
               <tr>
@@ -1460,6 +1465,15 @@
       packHomeworkSettings,
       downloadCsv,
       showToast,
+      humanizeError,
+      confirmDialog,
+      parseGroupCoursesMap,
+      getSeenMark,
+      setSeenMark,
+      extractStorageFileIds,
+      deleteStorageFiles,
+      emptyStateHtml,
+      skeletonCardsHtml,
       debounce,
       escapeHtml,
       formatDate
@@ -1472,6 +1486,7 @@
     let assignments = [];
     let submissions = [];
     let topicProgress = [];
+    let lastSeenSubTs = '';
 
     let accFilterStatus = 'all';
     let reviewFilterStatus = 'pending_review';
@@ -1527,7 +1542,7 @@
         try {
           await aw.databases.updateDocument(aw.cfg.databaseId, aw.cfg.collections.profiles, id, updates);
         } catch (err) {
-          showToast('Ошибка обновления: ' + (err?.message || 'проверьте права'), 'error');
+          showToast('Ошибка обновления: ' + humanizeError(err), 'error');
           return;
         }
       } else {
@@ -1607,7 +1622,11 @@
         ]);
         const keyMap = {};
         for (const kd of (kRes.documents || [])) {
-          try { keyMap[kd.$id] = JSON.parse(kd.keys || '[]'); } catch {}
+          try {
+            keyMap[kd.$id] = JSON.parse(kd.keys || '[]');
+          } catch (err) {
+            console.warn('Не удалось разобрать ключи ответов для', kd.$id, err);
+          }
         }
         profiles = (pRes.documents || []).map(normalizeDoc);
         assignments = (aRes.documents || []).map(doc => {
@@ -1686,6 +1705,7 @@
         `<b>${escapeHtml(currentUser.full_name)}</b> · ${escapeHtml(currentUser.class_unit || 'Преподаватель')}`;
 
       await loadData();
+      lastSeenSubTs = await getSeenMark(aw, 'teacher_last_seen_sub_ts');
       addDraftQuestion();
       renderAll();
     }
@@ -1746,7 +1766,7 @@
             assignments.push(parseAssignmentDoc(doc));
           }
         } catch (err) {
-          showToast('Ошибка сохранения групп: ' + (err?.message || ''), 'error');
+          showToast('Ошибка сохранения групп: ' + humanizeError(err), 'error');
           return false;
         }
       } else {
@@ -1807,7 +1827,7 @@
       try {
         courseMediaFileData = cMediaType.value === 'photo' ? await compressImageFile(f) : await readFileAsDataUrl(f);
       } catch (err) {
-        showToast(err.message, 'error');
+        showToast(humanizeError(err, 'Не удалось прочитать файл'), 'error');
       }
     });
     const cEditor = document.getElementById('c-editor');
@@ -1836,7 +1856,7 @@
         document.execCommand('insertImage', false, src);
         rteImgInp.value = '';
       } catch (err) {
-        showToast(err.message || 'Ошибка вставки фото', 'error');
+        showToast(humanizeError(err, 'Ошибка вставки фото'), 'error');
       }
     });
 
@@ -2010,11 +2030,12 @@
     });
 
     function getGroupCoursesMap() {
-      const reg = assignments.find(a => a.kind === 'group_registry');
-      if (reg && typeof reg.description === 'string' && reg.description.trim().startsWith('{')) {
-        try { return JSON.parse(reg.description); } catch {}
+      const { map, error } = parseGroupCoursesMap(assignments);
+      if (error && !window.__gcErrorShown) {
+        window.__gcErrorShown = true;
+        showToast(error, 'error');
       }
-      return {};
+      return map;
     }
 
     async function saveGroupCoursesMap(map) {
@@ -2033,7 +2054,7 @@
             return saveGroupCoursesMap(map);
           }
         } catch (err) {
-          showToast('Ошибка сохранения курсов группы: ' + (err?.message || ''), 'error');
+          showToast('Ошибка сохранения курсов группы: ' + humanizeError(err), 'error');
           return false;
         }
       } else {
@@ -2111,7 +2132,7 @@
       box.querySelectorAll('.del-group-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
           const g = btn.dataset.group;
-          if (!confirm(`Удалить группу ${g} из списка?`)) return;
+          if (!await confirmDialog(`Удалить группу ${g} из списка?`, { title: 'Удаление группы', okText: 'Удалить', danger: true })) return;
           const next = getGroupsList().filter(x => x !== g);
           if (await saveGroupsList(next)) {
             renderAll();
@@ -2137,8 +2158,7 @@
 
       const badgeAcc = document.getElementById('badge-pending-acc');
       const badgeReview = document.getElementById('badge-review');
-      const lastSeenSub = localStorage.getItem('teacher_last_seen_sub_ts') || '';
-      const newSubsCount = submissions.filter(s => s.status !== 'pending' && s.submitted_at && (!lastSeenSub || s.submitted_at > lastSeenSub)).length;
+      const newSubsCount = submissions.filter(s => s.status !== 'pending' && s.submitted_at && (!lastSeenSubTs || s.submitted_at > lastSeenSubTs)).length;
       const totalReviewBadge = reviewCount + newSubsCount;
       badgeAcc.textContent = String(pendingAcc);
       badgeAcc.style.display = pendingAcc > 0 ? 'inline-flex' : 'none';
@@ -2147,7 +2167,8 @@
       if (!window.__reviewTabSeenBound) {
         window.__reviewTabSeenBound = true;
         document.querySelector('[data-tab="review"]')?.addEventListener('click', () => {
-          localStorage.setItem('teacher_last_seen_sub_ts', new Date().toISOString());
+          lastSeenSubTs = new Date().toISOString();
+          setSeenMark(aw, 'teacher_last_seen_sub_ts', lastSeenSubTs);
           badgeReview.textContent = String(reviewCount);
           badgeReview.style.display = reviewCount > 0 ? 'inline-flex' : 'none';
         });
@@ -2208,14 +2229,14 @@
 
         return `
           <tr>
-            <td>
+            <td class="td-main">
               <strong>${escapeHtml(p.full_name)}</strong>
               <div style="font-size:12px; color:var(--muted);">${escapeHtml(p.email || '—')}</div>
             </td>
-            <td><span class="badge muted">${roleLabel}</span></td>
-            <td>${escapeHtml(p.course || '—')} · ${escapeHtml(p.class_unit || '—')}</td>
-            <td>${stBadge}</td>
-            <td>
+            <td data-label="Роль"><span class="badge muted">${roleLabel}</span></td>
+            <td data-label="Курс / Отд.">${escapeHtml(p.course || '—')} · ${escapeHtml(p.class_unit || '—')}</td>
+            <td data-label="Статус">${stBadge}</td>
+            <td class="td-actions">
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="btn-flat acc-edit-btn" data-id="${escapeHtml(p.id)}">Редактировать</button>
                 ${p.status !== 'approved' ? `<button type="button" class="btn-ok acc-action" data-act="approve" data-id="${escapeHtml(p.id)}">Одобрить</button>` : ''}
@@ -2241,24 +2262,36 @@
           const target = profiles.find(x => x.id === id);
           if (!target) return;
 
-          if (act === 'delete' && !confirm(`Удалить аккаунт ${target.full_name}?`)) return;
+          if (act === 'delete' && !await confirmDialog(`Удалить аккаунт «${target.full_name}» вместе со всеми его работами и файлами?`, { title: 'Удаление аккаунта', okText: 'Удалить', danger: true })) return;
 
           if (aw) {
             try {
               if (act === 'delete') {
                 const cadetSubs = submissions.filter(s => s.user_id === id);
-                const rx = /\/files\/([a-zA-Z0-9_-]+)\/view/g;
+                let failedFiles = 0;
+                let failedSubs = 0;
                 for (const s of cadetSubs) {
-                  const blob = (s.attachment_url || '') + ' ' + (typeof s.answers === 'string' ? s.answers : JSON.stringify(s.answers || []));
-                  let m;
-                  while ((m = rx.exec(blob)) !== null) {
-                    try { await aw.storage.deleteFile(aw.cfg.bucketId, m[1]); } catch {}
+                  const fileIds = extractStorageFileIds(s);
+                  const bad = await deleteStorageFiles(aw, fileIds);
+                  failedFiles += bad.length;
+                  if (bad.length) console.warn('Не удалось удалить файлы работы', s.id, bad);
+                  try {
+                    await aw.databases.deleteDocument(aw.cfg.databaseId, aw.cfg.collections.submissions, s.id);
+                  } catch (err) {
+                    if (Number(err?.code) !== 404) {
+                      failedSubs++;
+                      console.warn('Не удалось удалить работу', s.id, err);
+                    }
                   }
-                  try { await aw.databases.deleteDocument(aw.cfg.databaseId, aw.cfg.collections.submissions, s.id); } catch {}
                 }
                 submissions = submissions.filter(s => s.user_id !== id);
                 await aw.databases.deleteDocument(aw.cfg.databaseId, aw.cfg.collections.profiles, id);
                 profiles = profiles.filter(x => x.id !== id);
+                if (failedFiles || failedSubs) {
+                  showToast(`Аккаунт удалён, но не удалось удалить: файлов — ${failedFiles}, работ — ${failedSubs}.`, 'warn');
+                  renderAll();
+                  return;
+                }
               } else if (act === 'approve') {
                 await aw.databases.updateDocument(aw.cfg.databaseId, aw.cfg.collections.profiles, id, { status: 'approved' });
                 target.status = 'approved';
@@ -2277,7 +2310,7 @@
                 act === 'delete' ? 'warn' : 'ok'
               );
             } catch (err) {
-              showToast('Ошибка: ' + (err?.message || 'проверьте права'), 'error');
+              showToast('Ошибка: ' + humanizeError(err), 'error');
               return;
             }
           } else {
@@ -2432,7 +2465,7 @@
           draftQuestions[idx].media_url = mt === 'photo' ? await compressImageFile(f) : await readFileAsDataUrl(f);
           renderDraftQuestions();
         } catch (err) {
-          showToast(err.message, 'error');
+          showToast(humanizeError(err, 'Не удалось загрузить файл'), 'error');
         }
       }));
       box.querySelectorAll('.q-opt-inp').forEach(i => i.addEventListener('input', () => {
@@ -2476,7 +2509,7 @@
       try {
         testMediaFileData = tMediaType.value === 'photo' ? await compressImageFile(f) : await readFileAsDataUrl(f);
       } catch (err) {
-        showToast(err.message, 'error');
+        showToast(humanizeError(err, 'Не удалось загрузить файл'), 'error');
       }
     });
 
@@ -2711,7 +2744,7 @@
           }
           return true;
         } catch (err) {
-          showToast('Ошибка сохранения: ' + (err?.message || 'проверьте Appwrite'), 'error');
+          showToast('Ошибка сохранения: ' + humanizeError(err), 'error');
           return false;
         }
       } else {
@@ -2729,14 +2762,14 @@
     }
 
     async function deleteAssignment(id) {
-      if (!confirm('Удалить задание/тест?')) return;
+      if (!await confirmDialog('Удалить это задание или тест? Связанные ответы тоже перестанут отображаться.', { title: 'Удаление задания', okText: 'Удалить', danger: true })) return;
       if (aw) {
         try {
           await aw.databases.deleteDocument(aw.cfg.databaseId, aw.cfg.collections.assignments, id);
           assignments = assignments.filter(a => a.id !== id);
           submissions = submissions.filter(s => s.assignment_id !== id);
         } catch (err) {
-          showToast('Ошибка удаления: ' + (err?.message || 'проверьте права'), 'error');
+          showToast('Ошибка удаления: ' + humanizeError(err), 'error');
           return;
         }
       } else {
@@ -2805,7 +2838,7 @@
                 target_type: nextType,
                 target_value: nextVal
               });
-            } catch (e) { alert('Ошибка сохранения доступа: ' + e.message); }
+            } catch (e) { showToast('Ошибка сохранения доступа: ' + humanizeError(e), 'error'); }
           } else {
             const store = getDemoStore();
             const row = store.assignments.find(x => x.id === item.id);
@@ -2902,7 +2935,7 @@
       try {
         hwMediaFileData = hwMediaType.value === 'photo' ? await compressImageFile(f) : await readFileAsDataUrl(f);
       } catch (err) {
-        showToast(err.message, 'error');
+        showToast(humanizeError(err, 'Не удалось загрузить файл'), 'error');
       }
     });
 
@@ -3058,7 +3091,7 @@
       }
       const list = submissions.filter(s => reviewFilterStatus === 'all' || s.status === reviewFilterStatus);
       if (!list.length) {
-        box.innerHTML = '<div class="card"><div style="color:var(--muted);">В этой категории пока нет работ.</div></div>';
+        box.innerHTML = emptyStateHtml('В этой категории пока нет работ', 'Когда курсанты отправят решения, они появятся здесь.', 'inbox');
         return;
       }
 
@@ -3156,18 +3189,16 @@
     async function deleteSubmissionById(subId) {
       const s = submissions.find(x => x.id === subId);
       if (!s) return;
-      if (!confirm('Удалить эту сданную работу? Курсант сможет выполнить тест/ДЗ заново.')) return;
+      if (!await confirmDialog('Удалить эту сданную работу? Курсант сможет выполнить тест или ДЗ заново.', { title: 'Удаление работы', okText: 'Удалить', danger: true })) return;
+      let failedFiles = 0;
       if (aw) {
         try {
-          const rx = /\/files\/([a-zA-Z0-9_-]+)\/view/g;
-          const blob = (s.attachment_url || '') + ' ' + (typeof s.answers === 'string' ? s.answers : JSON.stringify(s.answers || []));
-          let m;
-          while ((m = rx.exec(blob)) !== null) {
-            try { await aw.storage.deleteFile(aw.cfg.bucketId, m[1]); } catch {}
-          }
+          const bad = await deleteStorageFiles(aw, extractStorageFileIds(s));
+          failedFiles = bad.length;
+          if (bad.length) console.warn('Не удалось удалить файлы работы', subId, bad);
           await aw.databases.deleteDocument(aw.cfg.databaseId, aw.cfg.collections.submissions, subId);
         } catch (err) {
-          showToast('Ошибка удаления работы: ' + (err?.message || ''), 'error');
+          showToast('Ошибка удаления работы: ' + humanizeError(err), 'error');
           return;
         }
       } else {
@@ -3176,7 +3207,12 @@
         saveDemoStore(store);
       }
       submissions = submissions.filter(x => x.id !== subId);
-      showToast('Работа удалена — курсант может сдать её заново', 'ok');
+      showToast(
+        failedFiles
+          ? `Работа удалена, но ${failedFiles} файл(ов) не удалось удалить из хранилища`
+          : 'Работа удалена — курсант может сдать её заново',
+        failedFiles ? 'warn' : 'ok'
+      );
       renderAll();
     }
 
@@ -3524,7 +3560,7 @@
           showToast('Размеченное фото сохранено — курсант увидит ваши правки!', 'ok');
           openReviewModal(s.id);
         } catch (err) {
-          showToast('Ошибка сохранения: ' + (err?.message || ''), 'error');
+          showToast('Ошибка сохранения: ' + humanizeError(err), 'error');
           saveBtn.disabled = false;
           saveBtn.textContent = '💾 Сохранить в работу';
         }
@@ -3670,7 +3706,7 @@
                 graded_at: now
               });
             } catch (err) {
-              showToast('Ошибка сохранения оценки: ' + (err?.message || 'проверьте права'), 'error');
+              showToast('Ошибка сохранения оценки: ' + humanizeError(err), 'error');
               return;
             }
           } else {
@@ -3725,12 +3761,12 @@
 
           return `
             <tr>
-              <td><b>Отделение ${escapeHtml(unit)}</b></td>
-              <td>${members.length}</td>
-              <td>${avgLectures} / 11</td>
-              <td>${uSubs.length}</td>
-              <td><b>${avg ? avg.toFixed(2) : '—'}</b></td>
-              <td>
+              <td class="td-main"><b>Отделение ${escapeHtml(unit)}</b></td>
+              <td data-label="Курсантов" class="mono">${members.length}</td>
+              <td data-label="Лекций (ср.)" class="mono">${avgLectures} / 11</td>
+              <td data-label="Сдано работ" class="mono">${uSubs.length}</td>
+              <td data-label="Ср. балл" class="mono"><b>${avg ? avg.toFixed(2) : '—'}</b></td>
+              <td data-label="Успеваемость">
                 <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
               </td>
             </tr>`;
@@ -3766,19 +3802,19 @@
 
           return `
             <tr>
-              <td>
+              <td class="td-main">
                 <b>${escapeHtml(c.full_name)}</b>
                 <div style="font-size:11.5px; color:var(--muted);">${escapeHtml(c.email || '')}</div>
               </td>
-              <td>${escapeHtml(c.course)} · Отд. ${escapeHtml(c.class_unit)}</td>
-              <td><b>${lec}</b> / 11</td>
-              <td>
+              <td data-label="Курс / Отд.">${escapeHtml(c.course)} · Отд. ${escapeHtml(c.class_unit)}</td>
+              <td data-label="Лекций" class="mono"><b>${lec}</b> / 11</td>
+              <td data-label="Выполнено" class="mono">
                 <b>${cSubs.length}</b>
                 ${pending ? `<div style="font-size:11.5px; color:var(--warn);">На проверке: ${pending}</div>` : ''}
               </td>
-              <td>${worksHtml}</td>
-              <td><span class="badge ${avgNum >= 4.5 ? 'ok' : avgNum >= 3.5 ? '' : avgNum > 0 ? 'warn' : 'muted'}"><b>${avg}</b></span></td>
-              <td><button type="button" class="btn-flat cadet-details-btn" data-id="${escapeHtml(c.id)}">Подробнее →</button></td>
+              <td data-label="Оценки">${worksHtml}</td>
+              <td data-label="Ср. балл"><span class="badge ${avgNum >= 4.5 ? 'ok' : avgNum >= 3.5 ? '' : avgNum > 0 ? 'warn' : 'muted'}"><b class="mono">${avg}</b></span></td>
+              <td class="td-actions"><button type="button" class="btn-flat cadet-details-btn" data-id="${escapeHtml(c.id)}">Подробнее →</button></td>
             </tr>`;
         }).join('');
 
@@ -3922,7 +3958,10 @@
         try {
           sysConfig = { ...sysConfig, ...JSON.parse(row.description) };
           applySysConfigToUI();
-        } catch {}
+        } catch (err) {
+          showToast('Не удалось прочитать системные настройки', 'error');
+          console.warn('Ошибка разбора system_config:', err);
+        }
       }
     }
 
@@ -3962,7 +4001,16 @@
           assignments.push({ ...payload, id: created.$id });
         }
       } else {
-        localStorage.setItem('aero_sys_config', payload.description);
+        const store = getDemoStore();
+        const existing = (store.assignments || []).find(a => a.kind === 'system_config');
+        if (existing) {
+          existing.description = payload.description;
+        } else {
+          store.assignments = store.assignments || [];
+          store.assignments.push({ id: 'system_config', ...payload });
+        }
+        saveDemoStore(store);
+        assignments = store.assignments;
       }
       applySysConfigToUI();
       if (typeof renderAll === 'function') renderAll();
