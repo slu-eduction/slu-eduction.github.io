@@ -180,7 +180,6 @@
       align-items: center;
       gap: 10px;
       text-align: center;
-      animation: crestDrop 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     .slu-crest-wrap {
@@ -190,16 +189,10 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      animation: crestFloat 4.5s ease-in-out 0.7s infinite;
     }
 
     .slu-crest-ring {
-      position: absolute;
-      inset: -4px;
-      border-radius: 50%;
-      border: 2px solid var(--accent);
-      animation: pulseRing 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-      pointer-events: none;
+      display: none;
     }
 
     .slu-crest {
@@ -579,7 +572,6 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      animation: crestDrop 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     .splash-crest {
