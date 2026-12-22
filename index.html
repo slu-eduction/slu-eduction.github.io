@@ -738,7 +738,6 @@
     <div class="card">
       <div class="auth-sys-bar">
         <span class="auth-sys-dot">Система авторизации EARTH/R</span>
-        <span>SLU · Appwrite</span>
       </div>
       <div class="tabs" role="tablist" aria-label="Вход или регистрация">
         <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="login">Вход</button>
@@ -1178,7 +1177,7 @@
     recReqForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       clearMsg();
-      if (!aw) { showMsg('Восстановление доступно только в Appwrite Cloud.', 'warn'); return; }
+      if (!aw) { showMsg('Восстановление пароля недоступно в демо-режиме.', 'warn'); return; }
       const email = document.getElementById('rec-email').value.trim().toLowerCase();
       const btn = document.getElementById('rec-submit');
       btn.disabled = true;
