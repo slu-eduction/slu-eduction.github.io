@@ -15,6 +15,78 @@ function toIntArray(val) {
   return [];
 }
 
+function normShortText(val) {
+  return String(val ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/\s+/g, ' ');
+}
+
+function parseRuNumber(val) {
+  if (val === null || val === undefined) return NaN;
+  const s = String(val).trim().replace(/\s+/g, '').replace(',', '.');
+  if (!s) return NaN;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+function evaluateAuto(type, key, a) {
+  const k = key || {};
+  if (type === 'single' || type === 'multi') {
+    const chosen = toIntArray(a.chosen);
+    const corr = toIntArray(k.correct);
+    return corr.length > 0 && chosen.length === corr.length && chosen.every((v, i) => v === corr[i]);
+  }
+  if (type === 'bool') {
+    const chosen = Array.isArray(a.chosen) ? Number(a.chosen[0]) : NaN;
+    const corr = Array.isArray(k.correct) ? Number(k.correct[0]) : NaN;
+    return Number.isFinite(chosen) && Number.isFinite(corr) && chosen === corr;
+  }
+  if (type === 'numeric' || type === 'slider') {
+    const val = parseRuNumber(a.value);
+    const target = parseRuNumber(k.correct?.value);
+    const tol = Math.max(0, parseRuNumber(k.correct?.tolerance) || 0);
+    return Number.isFinite(val) && Number.isFinite(target) && Math.abs(val - target) <= tol + 1e-9;
+  }
+  if (type === 'short_text') {
+    const got = normShortText(a.text);
+    const acc = Array.isArray(k.correct?.accepted) ? k.correct.accepted.map(normShortText).filter(Boolean) : [];
+    return Boolean(got) && acc.includes(got);
+  }
+  if (type === 'order') {
+    const got = Array.isArray(a.order) ? a.order.map(Number) : [];
+    const corr = Array.isArray(k.correct) ? k.correct.map(Number) : [];
+    return corr.length > 0 && got.length === corr.length && got.every((v, i) => v === corr[i]);
+  }
+  if (type === 'match' || type === 'labels') {
+    const got = Array.isArray(tField(type, a)) ? tField(type, a).map(Number) : [];
+    const corr = Array.isArray(k.correct) ? k.correct.map(Number) : [];
+    return corr.length > 0 && got.length === corr.length && got.every((v, i) => Number.isFinite(v) && v === corr[i]);
+  }
+  if (type === 'cloze') {
+    const got = Array.isArray(a.blanks) ? a.blanks.map(normShortText) : [];
+    const corrBlanks = Array.isArray(k.correct?.blanks) ? k.correct.blanks : [];
+    return corrBlanks.length > 0 && got.length === corrBlanks.length && corrBlanks.every((alts, i) => {
+      const okSet = (Array.isArray(alts) ? alts : [alts]).map(normShortText).filter(Boolean);
+      return Boolean(got[i]) && okSet.includes(got[i]);
+    });
+  }
+  if (type === 'hotspot') {
+    const pt = a.point;
+    const r = k.correct;
+    if (!pt || !r) return false;
+    const px = Number(pt.x), py = Number(pt.y);
+    const rx = Number(r.x), ry = Number(r.y), rw = Number(r.w), rh = Number(r.h);
+    return Number.isFinite(px) && Number.isFinite(py) && px >= rx && px <= rx + rw && py >= ry && py <= ry + rh;
+  }
+  return null;
+}
+
+function tField(type, a) {
+  return type === 'match' ? a.pairs : a.chosen;
+}
+
 function calcGrade(autoScore, autoTotal) {
   if (autoTotal <= 0) return null;
   const pct = (autoScore / autoTotal) * 100;
@@ -100,27 +172,85 @@ export default async ({ req, res, error }) => {
       questions.forEach((q, idx) => {
         const key = serverKeys[idx] || {};
         const clientAns = clientAnswers.find(a => a && a.question === q.text) || clientAnswers[idx] || {};
-        if (q.type === 'single' || q.type === 'multi') {
+        const t = q.type || 'single';
+        if (t === 'single' || t === 'multi') {
           autoTotal++;
           const chosen = toIntArray(clientAns.chosen);
-          const corr = toIntArray(key.correct);
-          const ok = corr.length > 0 && chosen.length === corr.length && chosen.every((v, i) => v === corr[i]);
-          if (ok) autoScore++;
-          verifiedAnswers.push({ question: q.text, type: q.type, chosen });
-        } else if (q.type === 'text') {
+          if (evaluateAuto(t, key, { chosen })) autoScore++;
+          verifiedAnswers.push({ question: q.text, type: t, chosen });
+        } else if (t === 'bool') {
+          autoTotal++;
+          const chosen = Array.isArray(clientAns.chosen) ? [Number(clientAns.chosen[0]) ? 1 : 0] : [];
+          if (evaluateAuto('bool', key, { chosen })) autoScore++;
+          verifiedAnswers.push({ question: q.text, type: 'bool', chosen });
+        } else if (t === 'numeric' || t === 'slider') {
+          autoTotal++;
+          const val = String(clientAns.value ?? '').slice(0, 60);
+          if (evaluateAuto(t, key, { value: val })) autoScore++;
+          verifiedAnswers.push({ question: q.text, type: t, value: val });
+        } else if (t === 'short_text') {
+          autoTotal++;
+          const text = String(clientAns.text || '').slice(0, 300);
+          if (evaluateAuto('short_text', key, { text })) autoScore++;
+          verifiedAnswers.push({ question: q.text, type: 'short_text', text });
+        } else if (t === 'order') {
+          autoTotal++;
+          const order = Array.isArray(clientAns.order) ? clientAns.order.map(Number).filter(Number.isFinite) : [];
+          if (evaluateAuto('order', key, { order })) autoScore++;
+          verifiedAnswers.push({ question: q.text, type: 'order', order });
+        } else if (t === 'match') {
+          autoTotal++;
+          const pairs = Array.isArray(clientAns.pairs) ? clientAns.pairs.map(Number) : [];
+          if (evaluateAuto('match', key, { pairs })) autoScore++;
+          verifiedAnswers.push({ question: q.text, type: 'match', pairs });
+        } else if (t === 'labels') {
+          autoTotal++;
+          const chosen = Array.isArray(clientAns.chosen) ? clientAns.chosen.map(Number) : [];
+          if (evaluateAuto('labels', key, { chosen })) autoScore++;
+          verifiedAnswers.push({ question: q.text, type: 'labels', chosen });
+        } else if (t === 'cloze') {
+          autoTotal++;
+          const blanks = Array.isArray(clientAns.blanks) ? clientAns.blanks.map(s => String(s ?? '').slice(0, 200)) : [];
+          if (evaluateAuto('cloze', key, { blanks })) autoScore++;
+          verifiedAnswers.push({ question: q.text, type: 'cloze', blanks });
+        } else if (t === 'hotspot') {
+          autoTotal++;
+          const pt = clientAns.point && Number.isFinite(Number(clientAns.point.x)) && Number.isFinite(Number(clientAns.point.y))
+            ? { x: Math.max(0, Math.min(1, Number(clientAns.point.x))), y: Math.max(0, Math.min(1, Number(clientAns.point.y))) }
+            : null;
+          if (evaluateAuto('hotspot', key, { point: pt })) autoScore++;
+          verifiedAnswers.push({ question: q.text, type: 'hotspot', point: pt });
+        } else if (t === 'text') {
           needsReview = true;
           verifiedAnswers.push({
             question: q.text,
             type: 'text',
             text: String(clientAns.text || '').slice(0, 5000)
           });
-        } else if (q.type === 'photo') {
+        } else if (t === 'photo') {
           needsReview = true;
           verifiedAnswers.push({
             question: q.text,
             type: 'photo',
             text: String(clientAns.text || '').slice(0, 2000),
             photo: String(clientAns.photo || '').slice(0, 2000)
+          });
+        } else if (t === 'audio') {
+          needsReview = true;
+          verifiedAnswers.push({
+            question: q.text,
+            type: 'audio',
+            text: String(clientAns.text || '').slice(0, 2000),
+            audio: String(clientAns.audio || '').slice(0, 2000)
+          });
+        } else if (t === 'file') {
+          needsReview = true;
+          verifiedAnswers.push({
+            question: q.text,
+            type: 'file',
+            text: String(clientAns.text || '').slice(0, 2000),
+            file_url: String(clientAns.file_url || '').slice(0, 2000),
+            file_name: String(clientAns.file_name || '').slice(0, 250)
           });
         }
       });

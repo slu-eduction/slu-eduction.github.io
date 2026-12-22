@@ -932,3 +932,420 @@ export function downloadCsv(filename, rows) {
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+// ---------- Типы вопросов (общая схема для конструктора, курсанта и проверки) ----------
+export const QUESTION_TYPES = [
+  { value: 'single', label: 'Тест: 1 правильный вариант', auto: true },
+  { value: 'multi', label: 'Тест: несколько вариантов', auto: true },
+  { value: 'bool', label: 'Верно / Неверно', auto: true },
+  { value: 'numeric', label: 'Числовой ответ с допуском', auto: true },
+  { value: 'short_text', label: 'Короткий ответ (автопроверка)', auto: true },
+  { value: 'order', label: 'Правильный порядок (сортировка)', auto: true },
+  { value: 'match', label: 'Соответствие (пары)', auto: true },
+  { value: 'cloze', label: 'Пропуски в тексте / формуле', auto: true },
+  { value: 'hotspot', label: 'Точка / область на картинке (Hotspot)', auto: true },
+  { value: 'labels', label: 'Подписи на схеме', auto: true },
+  { value: 'slider', label: 'Ползунок / шкала', auto: true },
+  { value: 'text', label: 'Развёрнутый текст (проверка преподавателем)', auto: false },
+  { value: 'photo', label: 'Ручное задание (прикрепить фото)', auto: false },
+  { value: 'audio', label: 'Голосовой ответ (аудио с микрофона)', auto: false },
+  { value: 'file', label: 'Загрузка файла / кода / чертежа', auto: false }
+];
+
+const MANUAL_Q_TYPES = new Set(['text', 'photo', 'audio', 'file']);
+
+export function isAutoGradedType(type) {
+  return !MANUAL_Q_TYPES.has(String(type || 'single'));
+}
+
+export function normShortText(val) {
+  return String(val ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/\s+/g, ' ');
+}
+
+export function parseRuNumber(val) {
+  if (val === null || val === undefined) return NaN;
+  const s = String(val).trim().replace(/\s+/g, '').replace(',', '.');
+  if (!s) return NaN;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+export function shuffleWithMap(arr) {
+  const indexed = arr.map((item, origIdx) => ({ item, origIdx }));
+  for (let i = indexed.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [indexed[i], indexed[j]] = [indexed[j], indexed[i]];
+  }
+  return {
+    items: indexed.map(x => x.item),
+    origToNew: indexed.reduce((acc, x, newIdx) => { acc[x.origIdx] = newIdx; return acc; }, {})
+  };
+}
+
+export function parseClozeTemplate(tpl) {
+  const blanks = [];
+  const masked = String(tpl || '').replace(/\[\[([^\]]+)\]\]/g, (_, inner) => {
+    const idx = blanks.length;
+    const alts = inner.split('|').map(s => s.trim()).filter(Boolean);
+    blanks.push(alts.length ? alts : ['']);
+    return `[[${idx}]]`;
+  });
+  return { masked, blanks };
+}
+
+export function restoreClozeTemplate(masked, blanks) {
+  if (!Array.isArray(blanks) || !blanks.length) return String(masked || '');
+  return String(masked || '').replace(/\[\[(\d+)\]\]/g, (m, idxStr) => {
+    const alts = blanks[Number(idxStr)];
+    return Array.isArray(alts) && alts.length ? `[[${alts.join('|')}]]` : m;
+  });
+}
+
+export function initQuestionDefaults(q) {
+  const t = q.type || 'single';
+  if (t === 'single' || t === 'multi') {
+    if (!Array.isArray(q.options) || q.options.length < 2) q.options = ['Вариант 1', 'Вариант 2'];
+    if (!Array.isArray(q.correct)) q.correct = [0];
+  } else if (t === 'bool') {
+    if (!Array.isArray(q.correct) || (q.correct[0] !== 0 && q.correct[0] !== 1)) q.correct = [1];
+  } else if (t === 'numeric') {
+    if (!q.correct || typeof q.correct !== 'object' || Array.isArray(q.correct)) q.correct = { value: 0, tolerance: 0 };
+    if (typeof q.unit !== 'string') q.unit = '';
+  } else if (t === 'short_text') {
+    if (!q.correct || typeof q.correct !== 'object' || !Array.isArray(q.correct.accepted)) q.correct = { accepted: [''] };
+  } else if (t === 'order') {
+    if (!Array.isArray(q.options) || q.options.length < 2) q.options = ['Шаг 1', 'Шаг 2', 'Шаг 3'];
+  } else if (t === 'match') {
+    if (!Array.isArray(q.pairs) || q.pairs.length < 2) {
+      q.pairs = [{ left: 'Пункт 1', right: 'Пара 1' }, { left: 'Пункт 2', right: 'Пара 2' }];
+    }
+  } else if (t === 'cloze') {
+    if (!q.text || !/\[\[.+\]\]/.test(q.text)) q.text = 'За прямым скачком поток становится [[дозвуковым|дозвуковой]], а давление [[растёт|увеличивается]].';
+  } else if (t === 'hotspot') {
+    if (!q.media_type || q.media_type === 'none') q.media_type = 'photo';
+    if (!q.correct || typeof q.correct !== 'object' || typeof q.correct.w !== 'number') {
+      q.correct = { x: 0.35, y: 0.35, w: 0.3, h: 0.3 };
+    }
+  } else if (t === 'labels') {
+    if (!q.media_type || q.media_type === 'none') q.media_type = 'photo';
+    if (!Array.isArray(q.pinItems)) q.pinItems = [];
+  } else if (t === 'slider') {
+    if (typeof q.min !== 'number') q.min = 0;
+    if (typeof q.max !== 'number') q.max = 100;
+    if (typeof q.step !== 'number') q.step = 1;
+    if (typeof q.unit !== 'string') q.unit = '';
+    if (!q.correct || typeof q.correct !== 'object' || Array.isArray(q.correct)) {
+      q.correct = { value: Math.round((q.min + q.max) / 2), tolerance: 5 };
+    }
+  } else if (t === 'file') {
+    if (typeof q.accept !== 'string') q.accept = '.pdf,.doc,.docx,.txt,.py,.cpp,.js,.dwg,.cdw,.zip,.png,.jpg,.jpeg,.webp';
+  }
+  return q;
+}
+
+// Разделяет вопрос на публичную часть (в assignments) и секретный ключ (в answer_keys)
+// Перемешивает order / match / labels прямо при сохранении, чтобы ответы нельзя было подсмотреть в DevTools.
+export function splitQuestionForStorage(q) {
+  const base = {
+    id: q.id,
+    type: q.type || 'single',
+    text: q.text || '',
+    media_type: q.media_type || 'none',
+    media_url: q.media_url || ''
+  };
+  const t = base.type;
+
+  if (t === 'single' || t === 'multi') {
+    return {
+      pub: { ...base, options: Array.isArray(q.options) ? q.options : [] },
+      key: { type: t, correct: Array.isArray(q.correct) ? q.correct.map(Number) : [] }
+    };
+  }
+  if (t === 'bool') {
+    return {
+      pub: base,
+      key: { type: 'bool', correct: [Number(Array.isArray(q.correct) ? q.correct[0] : 1) ? 1 : 0] }
+    };
+  }
+  if (t === 'numeric') {
+    return {
+      pub: { ...base, unit: q.unit || '' },
+      key: { type: 'numeric', correct: { value: parseRuNumber(q.correct?.value), tolerance: Math.max(0, parseRuNumber(q.correct?.tolerance) || 0) } }
+    };
+  }
+  if (t === 'short_text') {
+    const accepted = Array.isArray(q.correct?.accepted)
+      ? q.correct.accepted.map(s => String(s).trim()).filter(Boolean)
+      : [];
+    return {
+      pub: base,
+      key: { type: 'short_text', correct: { accepted } }
+    };
+  }
+  if (t === 'order') {
+    const orig = Array.isArray(q.options) ? q.options : [];
+    const { items, origToNew } = shuffleWithMap(orig);
+    const correctOrder = orig.map((_, oi) => origToNew[oi]);
+    return {
+      pub: { ...base, options: items },
+      key: { type: 'order', correct: correctOrder }
+    };
+  }
+  if (t === 'match') {
+    const pairs = Array.isArray(q.pairs) ? q.pairs : [];
+    const left = pairs.map(p => String(p.left || ''));
+    const rightOrig = pairs.map(p => String(p.right || ''));
+    const { items: right, origToNew } = shuffleWithMap(rightOrig);
+    const correctMap = rightOrig.map((_, oi) => origToNew[oi]);
+    return {
+      pub: { ...base, left, right },
+      key: { type: 'match', correct: correctMap }
+    };
+  }
+  if (t === 'cloze') {
+    const { masked, blanks } = parseClozeTemplate(q.text);
+    return {
+      pub: { ...base, text: masked, blankCount: blanks.length },
+      key: { type: 'cloze', correct: { blanks } }
+    };
+  }
+  if (t === 'hotspot') {
+    const r = q.correct || { x: 0.35, y: 0.35, w: 0.3, h: 0.3 };
+    return {
+      pub: { ...base, media_type: 'photo' },
+      key: { type: 'hotspot', correct: { x: Number(r.x), y: Number(r.y), w: Number(r.w), h: Number(r.h) } }
+    };
+  }
+  if (t === 'labels') {
+    const pinItems = Array.isArray(q.pinItems) ? q.pinItems : [];
+    const pins = pinItems.map(p => ({ x: Number(p.x), y: Number(p.y) }));
+    const labelOrig = pinItems.map(p => String(p.label || ''));
+    const { items: labels, origToNew } = shuffleWithMap(labelOrig);
+    const correctMap = labelOrig.map((_, oi) => origToNew[oi]);
+    return {
+      pub: { ...base, media_type: 'photo', pins, labels },
+      key: { type: 'labels', correct: correctMap }
+    };
+  }
+  if (t === 'slider') {
+    return {
+      pub: { ...base, min: Number(q.min ?? 0), max: Number(q.max ?? 100), step: Number(q.step ?? 1), unit: q.unit || '' },
+      key: { type: 'slider', correct: { value: parseRuNumber(q.correct?.value), tolerance: Math.max(0, parseRuNumber(q.correct?.tolerance) || 0) } }
+    };
+  }
+  if (t === 'file') {
+    return {
+      pub: { ...base, accept: q.accept || '.pdf,.doc,.docx,.txt,.py,.cpp,.js,.dwg,.cdw,.zip,.png,.jpg,.jpeg,.webp' },
+      key: { type: 'file', expected: q.expected || '' }
+    };
+  }
+  return {
+    pub: base,
+    key: { type: t, expected: q.expected || '' }
+  };
+}
+
+// Восстанавливает редактируемую форму вопроса для конструктора тестов из публичной части + answer_keys
+export function mergeQuestionForEditor(pub, key) {
+  const q = { ...pub, ...(key || {}) };
+  if (q.type === 'order' && Array.isArray(q.options) && Array.isArray(q.correct) && q.correct.length === q.options.length) {
+    q.options = q.correct.map(ci => q.options[Number(ci)] ?? '');
+    delete q.correct;
+  } else if (q.type === 'match' && Array.isArray(q.left) && Array.isArray(q.right)) {
+    const corr = Array.isArray(q.correct) ? q.correct : [];
+    q.pairs = q.left.map((l, li) => ({ left: l, right: q.right[Number(corr[li] ?? li)] ?? '' }));
+  } else if (q.type === 'cloze' && q.correct?.blanks) {
+    q.text = restoreClozeTemplate(q.text, q.correct.blanks);
+  } else if (q.type === 'labels' && Array.isArray(q.pins) && Array.isArray(q.labels)) {
+    const corr = Array.isArray(q.correct) ? q.correct : [];
+    q.pinItems = q.pins.map((p, pi) => ({ x: p.x, y: p.y, label: q.labels[Number(corr[pi] ?? pi)] ?? '' }));
+  }
+  return initQuestionDefaults(q);
+}
+
+// Единая функция автопроверки (используется и в демо-режиме, и зеркально в grade-submission)
+export function evaluateQuestionAnswer(type, key, ans) {
+  const t = type || 'single';
+  const k = key || {};
+  const a = ans || {};
+  const toIntArr = (v) => Array.isArray(v) ? [...new Set(v.map(Number).filter(Number.isFinite))].sort((x, y) => x - y) : [];
+
+  if (t === 'single' || t === 'multi') {
+    const chosen = toIntArr(a.chosen);
+    const corr = toIntArr(k.correct);
+    return corr.length > 0 && chosen.length === corr.length && chosen.every((v, i) => v === corr[i]);
+  }
+  if (t === 'bool') {
+    const chosen = Array.isArray(a.chosen) ? Number(a.chosen[0]) : NaN;
+    const corr = Array.isArray(k.correct) ? Number(k.correct[0]) : NaN;
+    return Number.isFinite(chosen) && Number.isFinite(corr) && chosen === corr;
+  }
+  if (t === 'numeric' || t === 'slider') {
+    const val = parseRuNumber(a.value);
+    const target = parseRuNumber(k.correct?.value);
+    const tol = Math.max(0, parseRuNumber(k.correct?.tolerance) || 0);
+    return Number.isFinite(val) && Number.isFinite(target) && Math.abs(val - target) <= tol + 1e-9;
+  }
+  if (t === 'short_text') {
+    const got = normShortText(a.text);
+    const acc = Array.isArray(k.correct?.accepted) ? k.correct.accepted.map(normShortText).filter(Boolean) : [];
+    return Boolean(got) && acc.includes(got);
+  }
+  if (t === 'order') {
+    const got = Array.isArray(a.order) ? a.order.map(Number) : [];
+    const corr = Array.isArray(k.correct) ? k.correct.map(Number) : [];
+    return corr.length > 0 && got.length === corr.length && got.every((v, i) => v === corr[i]);
+  }
+  if (t === 'match' || t === 'labels') {
+    const field = t === 'match' ? a.pairs : a.chosen;
+    const got = Array.isArray(field) ? field.map(Number) : [];
+    const corr = Array.isArray(k.correct) ? k.correct.map(Number) : [];
+    return corr.length > 0 && got.length === corr.length && got.every((v, i) => Number.isFinite(v) && v === corr[i]);
+  }
+  if (t === 'cloze') {
+    const got = Array.isArray(a.blanks) ? a.blanks.map(normShortText) : [];
+    const corrBlanks = Array.isArray(k.correct?.blanks) ? k.correct.blanks : [];
+    return corrBlanks.length > 0 && got.length === corrBlanks.length && corrBlanks.every((alts, i) => {
+      const okSet = (Array.isArray(alts) ? alts : [alts]).map(normShortText).filter(Boolean);
+      return Boolean(got[i]) && okSet.includes(got[i]);
+    });
+  }
+  if (t === 'hotspot') {
+    const pt = a.point;
+    const r = k.correct;
+    if (!pt || !r) return false;
+    const px = Number(pt.x), py = Number(pt.y);
+    const rx = Number(r.x), ry = Number(r.y), rw = Number(r.w), rh = Number(r.h);
+    return Number.isFinite(px) && Number.isFinite(py) && px >= rx && px <= rx + rw && py >= ry && py <= ry + rh;
+  }
+  return null;
+}
+
+// Универсальный рендер ответа курсанта для кабинета преподавателя (все 15 типов)
+export function renderAnswerReviewHtml(a, q, i, subId) {
+  const t = a.type || q.type || 'text';
+  let statusBadge = '';
+  let bodyHtml = '';
+
+  const okBadge = (ok) => ok
+    ? '<span class="badge ok" style="margin-left:8px;">✓ Верно</span>'
+    : '<span class="badge danger" style="margin-left:8px;">✕ Неверно</span>';
+
+  if ((t === 'single' || t === 'multi') && Array.isArray(a.chosen) && Array.isArray(q.options) && q.options.length) {
+    const corrArr = Array.isArray(q.correct) ? q.correct.map(Number) : (q.correct !== undefined && q.correct !== null ? [Number(q.correct)] : []);
+    const chosenSet = new Set(a.chosen.map(Number));
+    const corrSet = new Set(corrArr);
+    if (corrSet.size > 0) statusBadge = okBadge(chosenSet.size === corrSet.size && [...chosenSet].every(x => corrSet.has(x)));
+    bodyHtml = '<div style="margin-top:6px; display:flex; flex-direction:column; gap:4px;">' + q.options.map((opt, oi) => {
+      const isChosen = chosenSet.has(oi);
+      const isCorr = corrSet.has(oi);
+      const bg = isCorr ? 'var(--ok-soft)' : isChosen ? 'var(--danger-soft)' : 'transparent';
+      const bd = isCorr ? 'var(--ok-bd)' : isChosen ? 'var(--danger-bd)' : 'var(--border)';
+      const tag = isCorr ? (isChosen ? ' ✓ (выбрано верно)' : ' ✓ (правильный)') : isChosen ? ' ✕ (выбрано)' : '';
+      return `<div style="padding:5px 8px; border-radius:6px; background:${bg}; border:1px solid ${bd}; font-size:12.5px;">${oi + 1}. ${escapeHtml(opt)}<span style="font-weight:600;">${tag}</span></div>`;
+    }).join('') + '</div>';
+  } else if (t === 'bool') {
+    const hasKey = Array.isArray(q.correct) && (q.correct[0] === 0 || q.correct[0] === 1);
+    if (hasKey) statusBadge = okBadge(evaluateQuestionAnswer('bool', q, a));
+    const gotLbl = Array.isArray(a.chosen) && a.chosen.length ? (Number(a.chosen[0]) ? 'Верно' : 'Неверно') : '—';
+    const expLbl = hasKey ? (Number(q.correct[0]) ? 'Верно' : 'Неверно') : '';
+    bodyHtml = `<div style="margin-top:4px;">Ответ: <b>${gotLbl}</b>${expLbl ? ` <span style="color:var(--muted);">(эталон: ${expLbl})</span>` : ''}</div>`;
+  } else if (t === 'numeric' || t === 'slider') {
+    const hasKey = q.correct && q.correct.value !== undefined && q.correct.value !== '';
+    if (hasKey) statusBadge = okBadge(evaluateQuestionAnswer(t, q, a));
+    const unit = q.unit ? ` ${escapeHtml(q.unit)}` : '';
+    const tol = hasKey ? Number(q.correct.tolerance || 0) : 0;
+    bodyHtml = `<div style="margin-top:4px;">Ответ: <b class="mono">${escapeHtml(a.value ?? '—')}${unit}</b>${hasKey ? ` <span style="color:var(--muted);">(эталон: <span class="mono">${escapeHtml(q.correct.value)}${tol ? ` ± ${tol}` : ''}${unit}</span>)</span>` : ''}</div>`;
+  } else if (t === 'short_text') {
+    const hasKey = Array.isArray(q.correct?.accepted) && q.correct.accepted.length > 0;
+    if (hasKey) statusBadge = okBadge(evaluateQuestionAnswer('short_text', q, a));
+    bodyHtml = `<div style="margin-top:4px;">Ответ: <b>${escapeHtml(a.text || '—')}</b>${hasKey ? ` <span style="color:var(--muted);">(эталон: ${escapeHtml(q.correct.accepted.join(' / '))})</span>` : ''}</div>`;
+  } else if (t === 'order') {
+    const hasKey = Array.isArray(q.correct) && q.correct.length > 0;
+    if (hasKey) statusBadge = okBadge(evaluateQuestionAnswer('order', q, a));
+    const opts = Array.isArray(q.options) ? q.options : [];
+    const got = Array.isArray(a.order) ? a.order : [];
+    bodyHtml = `<div style="margin-top:6px; display:flex; flex-direction:column; gap:3px;">` +
+      got.map((oi, pos) => {
+        const rightPos = hasKey && Number(q.correct[pos]) === Number(oi);
+        return `<div style="padding:4px 8px; border-radius:6px; font-size:12.5px; border:1px solid ${hasKey ? (rightPos ? 'var(--ok-bd)' : 'var(--danger-bd)') : 'var(--border)'}; background:${hasKey ? (rightPos ? 'var(--ok-soft)' : 'var(--danger-soft)') : 'transparent'};"><b class="mono">${pos + 1}.</b> ${escapeHtml(opts[Number(oi)] ?? `#${oi}`)}</div>`;
+      }).join('') + `</div>`;
+  } else if (t === 'match') {
+    const hasKey = Array.isArray(q.correct) && q.correct.length > 0;
+    if (hasKey) statusBadge = okBadge(evaluateQuestionAnswer('match', q, a));
+    const left = Array.isArray(q.left) ? q.left : [];
+    const right = Array.isArray(q.right) ? q.right : [];
+    const got = Array.isArray(a.pairs) ? a.pairs : [];
+    bodyHtml = `<div style="margin-top:6px; display:flex; flex-direction:column; gap:3px;">` +
+      left.map((l, li) => {
+        const ok = hasKey && Number(got[li]) === Number(q.correct[li]);
+        return `<div style="padding:4px 8px; border-radius:6px; font-size:12.5px; border:1px solid ${hasKey ? (ok ? 'var(--ok-bd)' : 'var(--danger-bd)') : 'var(--border)'}; background:${hasKey ? (ok ? 'var(--ok-soft)' : 'var(--danger-soft)') : 'transparent'};">${escapeHtml(l)} → <b>${escapeHtml(right[Number(got[li])] ?? '—')}</b>${hasKey && !ok ? ` <span style="color:var(--muted);">(верно: ${escapeHtml(right[Number(q.correct[li])] ?? '—')})</span>` : ''}</div>`;
+      }).join('') + `</div>`;
+  } else if (t === 'labels') {
+    const hasKey = Array.isArray(q.correct) && q.correct.length > 0;
+    if (hasKey) statusBadge = okBadge(evaluateQuestionAnswer('labels', q, a));
+    const pins = Array.isArray(q.pins) ? q.pins : [];
+    const labels = Array.isArray(q.labels) ? q.labels : [];
+    const got = Array.isArray(a.chosen) ? a.chosen : [];
+    bodyHtml = `<div style="margin-top:6px; display:flex; flex-direction:column; gap:3px;">` +
+      pins.map((_, pi) => {
+        const ok = hasKey && Number(got[pi]) === Number(q.correct[pi]);
+        return `<div style="padding:4px 8px; border-radius:6px; font-size:12.5px; border:1px solid ${hasKey ? (ok ? 'var(--ok-bd)' : 'var(--danger-bd)') : 'var(--border)'}; background:${hasKey ? (ok ? 'var(--ok-soft)' : 'var(--danger-soft)') : 'transparent'};"><b class="mono">№${pi + 1}:</b> ${escapeHtml(labels[Number(got[pi])] ?? '—')}${hasKey && !ok ? ` <span style="color:var(--muted);">(верно: ${escapeHtml(labels[Number(q.correct[pi])] ?? '—')})</span>` : ''}</div>`;
+      }).join('') + `</div>`;
+  } else if (t === 'cloze') {
+    const hasKey = Array.isArray(q.correct?.blanks) && q.correct.blanks.length > 0;
+    if (hasKey) statusBadge = okBadge(evaluateQuestionAnswer('cloze', q, a));
+    const got = Array.isArray(a.blanks) ? a.blanks : [];
+    const blanks = hasKey ? q.correct.blanks : [];
+    bodyHtml = `<div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;">` +
+      got.map((val, bi) => {
+        const alts = Array.isArray(blanks[bi]) ? blanks[bi] : [];
+        const ok = hasKey && Boolean(normShortText(val)) && alts.map(normShortText).includes(normShortText(val));
+        return `<span class="badge ${hasKey ? (ok ? 'ok' : 'danger') : 'muted'}">#${bi + 1}: ${escapeHtml(val || '—')}${hasKey && !ok && alts.length ? ` (эталон: ${escapeHtml(alts[0])})` : ''}</span>`;
+      }).join('') + `</div>`;
+  } else if (t === 'hotspot') {
+    const hasKey = q.correct && typeof q.correct.w === 'number';
+    if (hasKey) statusBadge = okBadge(evaluateQuestionAnswer('hotspot', q, a));
+    const pt = a.point;
+    const r = q.correct;
+    const imgUrl = q.media_url && isSafeUrl(q.media_url, true) ? escapeHtml(q.media_url) : '';
+    if (imgUrl) {
+      bodyHtml = `<div class="img-stage" style="margin-top:6px; max-width:460px;">
+        <img src="${imgUrl}" alt="Схема">
+        ${hasKey ? `<div class="hotspot-box" style="left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%;"></div>` : ''}
+        ${pt ? `<div class="hotspot-dot" style="left:${pt.x * 100}%;top:${pt.y * 100}%;"></div>` : ''}
+      </div>`;
+    } else {
+      bodyHtml = `<div style="margin-top:4px; color:var(--muted);">Точка: ${pt ? `${Math.round(pt.x * 100)}%, ${Math.round(pt.y * 100)}%` : 'не отмечена'}</div>`;
+    }
+  } else {
+    if (a.text) bodyHtml += `<div style="margin-top:4px;">Ответ: ${escapeHtml(a.text)}</div>`;
+    if (a.audio && isSafeUrl(a.audio, true)) {
+      bodyHtml += `<div style="margin-top:6px;"><audio controls preload="metadata" src="${escapeHtml(a.audio)}" style="width:100%; max-width:420px;"></audio></div>`;
+    }
+    if (a.file_url && isSafeUrl(a.file_url, true)) {
+      bodyHtml += `<div style="margin-top:6px;"><a class="file-chip" href="${escapeHtml(a.file_url)}" target="_blank" rel="noopener noreferrer" download="${escapeHtml(a.file_name || 'file')}">📎 ${escapeHtml(a.file_name || 'Скачать файл')}</a></div>`;
+    }
+    if (a.photo) {
+      bodyHtml += `<div style="margin-top:6px; display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
+        <img class="thumb-img" tabindex="0" loading="lazy" src="${escapeHtml(a.photo)}" alt="Фото ответа">
+        <button type="button" class="btn-flat annotate-photo-btn" data-sub="${escapeHtml(subId)}" data-idx="${i}" data-url="${escapeHtml(a.photo)}" style="padding:4px 10px; font-size:12px;">✏️ Красная ручка / Поворот</button>
+      </div>`;
+    }
+  }
+
+  const expectedHtml = (a.text && q.expected && t === 'text')
+    ? `<div style="margin-top:4px; font-size:12px; color:var(--ok);">Эталонный ответ: <b>${escapeHtml(q.expected)}</b></div>`
+    : '';
+
+  return `
+    <div style="padding:9px 11px; background:var(--subtle); border:1px solid var(--border); border-radius:8px; font-size:13px;">
+      ${a.question ? `<div><b>${i + 1}. ${escapeHtml(a.question)}</b>${statusBadge}</div>` : ''}
+      ${bodyHtml}
+      ${expectedHtml}
+    </div>`;
+}

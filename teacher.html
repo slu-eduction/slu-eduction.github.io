@@ -1477,6 +1477,11 @@
       getTestQuestions,
       getTestSettings,
       packTestQuestions,
+      QUESTION_TYPES,
+      initQuestionDefaults,
+      splitQuestionForStorage,
+      mergeQuestionForEditor,
+      renderAnswerReviewHtml,
       getHomeworkSettings,
       packHomeworkSettings,
       downloadCsv,
@@ -2396,10 +2401,139 @@
 
     function renderDraftQuestions() {
       const box = document.getElementById('questions-container');
-      box.innerHTML = draftQuestions.map((q, idx) => {
-        const showOpts = q.type === 'single' || q.type === 'multi';
-        const corrArr = Array.isArray(q.correct) ? q.correct.map(Number) : (q.correct !== undefined && q.correct !== null ? [Number(q.correct)] : []);
+      box.innerHTML = draftQuestions.map((rawQ, idx) => {
+        const q = initQuestionDefaults(rawQ);
+        const t = q.type || 'single';
+        const showOpts = t === 'single' || t === 'multi';
+        const corrArr = Array.isArray(q.correct) ? q.correct.map(Number) : (q.correct !== undefined && q.correct !== null && typeof q.correct !== 'object' ? [Number(q.correct)] : []);
         const optsArr = Array.isArray(q.options) ? q.options : [];
+
+        let bodyHtml = '';
+        if (showOpts) {
+          bodyHtml = `
+            <div style="display:flex; flex-direction:column; gap:7px;">
+              <label style="font-size:12px; font-weight:600; color:var(--muted);">Варианты ответа (зелёным отмечен правильный):</label>
+              ${optsArr.map((opt, oi) => `
+                <div class="opt-row ${corrArr.includes(oi) ? 'is-correct' : ''}">
+                  <input type="${t === 'single' ? 'radio' : 'checkbox'}" name="corr_${idx}" class="q-corr-inp" data-idx="${idx}" data-oi="${oi}" ${corrArr.includes(oi) ? 'checked' : ''}>
+                  <input type="text" class="q-opt-inp" data-idx="${idx}" data-oi="${oi}" value="${escapeHtml(opt)}">
+                  ${optsArr.length > 2 ? `<button type="button" class="btn-flat del-opt-btn" style="padding:4px 9px;" data-idx="${idx}" data-oi="${oi}">×</button>` : ''}
+                </div>`).join('')}
+              <div><button type="button" class="btn-flat add-opt-btn" data-idx="${idx}">+ Вариант ответа</button></div>
+            </div>`;
+        } else if (t === 'bool') {
+          const val = Number(Array.isArray(q.correct) ? q.correct[0] : 1);
+          bodyHtml = `
+            <div class="field">
+              <label>Правильный ответ</label>
+              <div class="bool-group">
+                <button type="button" class="bool-btn is-yes q-bool-btn ${val === 1 ? 'active' : ''}" data-idx="${idx}" data-val="1">✓ Верно</button>
+                <button type="button" class="bool-btn is-no q-bool-btn ${val === 0 ? 'active' : ''}" data-idx="${idx}" data-val="0">✕ Неверно</button>
+              </div>
+            </div>`;
+        } else if (t === 'numeric') {
+          bodyHtml = `
+            <div class="grid-3">
+              <div class="field">
+                <label>Правильное число</label>
+                <input type="text" class="q-num-val" data-idx="${idx}" value="${escapeHtml(q.correct?.value ?? 0)}" placeholder="0.82">
+              </div>
+              <div class="field">
+                <label>Погрешность (±)</label>
+                <input type="text" class="q-num-tol" data-idx="${idx}" value="${escapeHtml(q.correct?.tolerance ?? 0)}" placeholder="0.02">
+              </div>
+              <div class="field">
+                <label>Единицы (необяз.)</label>
+                <input type="text" class="q-num-unit" data-idx="${idx}" value="${escapeHtml(q.unit || '')}" placeholder="м/с, кг, °">
+              </div>
+            </div>`;
+        } else if (t === 'short_text') {
+          bodyHtml = `
+            <div class="field">
+              <label>Допустимые правильные ответы (через запятую или |)</label>
+              <input type="text" class="q-short-acc" data-idx="${idx}" value="${escapeHtml((q.correct?.accepted || []).join(', '))}" placeholder="угол атаки, атаки">
+              <div style="font-size:11.5px; color:var(--muted);">Проверка не учитывает регистр, лишние пробелы и разницу между «е» и «ё».</div>
+            </div>`;
+        } else if (t === 'order') {
+          bodyHtml = `
+            <div style="display:flex; flex-direction:column; gap:7px;">
+              <label style="font-size:12px; font-weight:600; color:var(--muted);">Элементы в ПРАВИЛЬНОМ порядке (курсанту они перемешаются):</label>
+              ${optsArr.map((opt, oi) => `
+                <div class="opt-row">
+                  <span class="order-num">${oi + 1}</span>
+                  <input type="text" class="q-opt-inp" data-idx="${idx}" data-oi="${oi}" value="${escapeHtml(opt)}">
+                  ${optsArr.length > 2 ? `<button type="button" class="btn-flat del-opt-btn" style="padding:4px 9px;" data-idx="${idx}" data-oi="${oi}">×</button>` : ''}
+                </div>`).join('')}
+              <div><button type="button" class="btn-flat add-opt-btn" data-idx="${idx}">+ Элемент порядка</button></div>
+            </div>`;
+        } else if (t === 'match') {
+          const pairs = Array.isArray(q.pairs) ? q.pairs : [];
+          bodyHtml = `
+            <div style="display:flex; flex-direction:column; gap:7px;">
+              <label style="font-size:12px; font-weight:600; color:var(--muted);">Правильные пары (правая колонка курсанту перемешается):</label>
+              ${pairs.map((p, pi) => `
+                <div class="match-row" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;">
+                  <input type="text" class="q-pair-left" data-idx="${idx}" data-pi="${pi}" value="${escapeHtml(p.left)}" placeholder="Левый элемент">
+                  <input type="text" class="q-pair-right" data-idx="${idx}" data-pi="${pi}" value="${escapeHtml(p.right)}" placeholder="Правильная пара">
+                  ${pairs.length > 2 ? `<button type="button" class="btn-flat del-pair-btn" style="padding:4px 9px;" data-idx="${idx}" data-pi="${pi}">×</button>` : ''}
+                </div>`).join('')}
+              <div><button type="button" class="btn-flat add-pair-btn" data-idx="${idx}">+ Пара</button></div>
+            </div>`;
+        } else if (t === 'cloze') {
+          bodyHtml = `
+            <div style="font-size:12.5px; color:var(--secondary); padding:8px 11px; background:var(--subtle); border-radius:8px; border:1px solid var(--border);">
+              Поместите правильные слова в двойные квадратные скобки в тексте вопроса выше. Варианты синонимов разделяйте символом <code>|</code>.<br>
+              Пример: <code>За скачком поток [[дозвуковым|дозвуковой]], давление [[растёт|увеличивается]].</code>
+            </div>`;
+        } else if (t === 'hotspot') {
+          const r = q.correct || { x: 0.35, y: 0.35, w: 0.3, h: 0.3 };
+          bodyHtml = q.media_url
+            ? `<div style="display:flex; flex-direction:column; gap:6px;">
+                <label style="font-size:12px; font-weight:600; color:var(--muted);">Проведите мышкой или пальцем по картинке, чтобы выделить правильную область (зелёная рамка):</label>
+                <div class="img-stage q-hs-stage" data-idx="${idx}" style="cursor:crosshair; max-width:560px; touch-action:none;">
+                  <img src="${escapeHtml(q.media_url)}" alt="Схема" draggable="false">
+                  <div class="hotspot-box" style="left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%;"></div>
+                </div>
+              </div>`
+            : `<div class="badge warn">Загрузите фото или вставьте URL в поле «Медиа к вопросу» выше, чтобы выделить правильную область.</div>`;
+        } else if (t === 'labels') {
+          const pins = Array.isArray(q.pinItems) ? q.pinItems : [];
+          bodyHtml = q.media_url
+            ? `<div style="display:flex; flex-direction:column; gap:8px;">
+                <label style="font-size:12px; font-weight:600; color:var(--muted);">Нажмите на картинку, чтобы поставить пронумерованную точку, и укажите её подпись ниже:</label>
+                <div class="img-stage q-lbl-stage" data-idx="${idx}" style="cursor:crosshair; max-width:560px;">
+                  <img src="${escapeHtml(q.media_url)}" alt="Схема" draggable="false">
+                  ${pins.map((p, pi) => `<div class="label-pin" style="left:${p.x * 100}%;top:${p.y * 100}%;">${pi + 1}</div>`).join('')}
+                </div>
+                ${pins.map((p, pi) => `
+                  <div class="opt-row">
+                    <span class="order-num">${pi + 1}</span>
+                    <input type="text" class="q-pin-label" data-idx="${idx}" data-pi="${pi}" value="${escapeHtml(p.label)}" placeholder="Подпись для точки №${pi + 1}">
+                    <button type="button" class="btn-flat del-pin-btn" style="padding:4px 9px;" data-idx="${idx}" data-pi="${pi}">×</button>
+                  </div>`).join('')}
+              </div>`
+            : `<div class="badge warn">Загрузите фото или вставьте URL в поле «Медиа к вопросу» выше, чтобы расставить точки.</div>`;
+        } else if (t === 'slider') {
+          bodyHtml = `
+            <div class="grid-3">
+              <div class="field"><label>Минимум</label><input type="number" step="any" class="q-sl-min" data-idx="${idx}" value="${q.min ?? 0}"></div>
+              <div class="field"><label>Максимум</label><input type="number" step="any" class="q-sl-max" data-idx="${idx}" value="${q.max ?? 100}"></div>
+              <div class="field"><label>Шаг</label><input type="number" step="any" class="q-sl-step" data-idx="${idx}" value="${q.step ?? 1}"></div>
+              <div class="field"><label>Правильное значение</label><input type="number" step="any" class="q-num-val" data-idx="${idx}" value="${q.correct?.value ?? 50}"></div>
+              <div class="field"><label>Допуск (±)</label><input type="number" step="any" class="q-num-tol" data-idx="${idx}" value="${q.correct?.tolerance ?? 5}"></div>
+              <div class="field"><label>Единицы (необяз.)</label><input type="text" class="q-num-unit" data-idx="${idx}" value="${escapeHtml(q.unit || '')}" placeholder="°, узлы, м"></div>
+            </div>`;
+        } else if (t === 'audio') {
+          bodyHtml = `<div style="font-size:12.5px; color:var(--muted);">Курсант сможет записать голосовой ответ прямо с микрофона (до 60 с) или загрузить аудиофайл. Проверяется вручную преподавателем.</div>`;
+        } else if (t === 'file') {
+          bodyHtml = `
+            <div class="field">
+              <label>Разрешённые расширения файлов</label>
+              <input type="text" class="q-file-accept" data-idx="${idx}" value="${escapeHtml(q.accept || '')}" placeholder=".pdf,.docx,.py,.dwg,.zip">
+              <div style="font-size:11.5px; color:var(--muted);">Проверяется вручную преподавателем (до 5 МБ на файл).</div>
+            </div>`;
+        }
+
         return `
           <div class="q-builder-item" data-idx="${idx}">
             <div class="toolbar">
@@ -2414,10 +2548,7 @@
               <div class="field">
                 <label>Тип задания</label>
                 <select class="q-type-sel" data-idx="${idx}">
-                  <option value="single" ${q.type === 'single' ? 'selected' : ''}>Тест: 1 правильный вариант</option>
-                  <option value="multi" ${q.type === 'multi' ? 'selected' : ''}>Тест: несколько вариантов</option>
-                  <option value="text" ${q.type === 'text' ? 'selected' : ''}>Текстовый ответ (проверка преподавателем)</option>
-                  <option value="photo" ${q.type === 'photo' ? 'selected' : ''}>Ручное задание (прикрепить фото)</option>
+                  ${QUESTION_TYPES.map(qt => `<option value="${qt.value}" ${t === qt.value ? 'selected' : ''}>${escapeHtml(qt.label)}</option>`).join('')}
                 </select>
               </div>
               <div class="field">
@@ -2442,20 +2573,10 @@
                 </div>
               </div>` : ''}
             <div class="field">
-              <label>Текст вопроса / задания</label>
+              <label>${t === 'cloze' ? 'Текст с пропусками (в формате [[ответ]])' : 'Текст вопроса / задания'}</label>
               <input type="text" class="q-text-inp" data-idx="${idx}" value="${escapeHtml(q.text)}" placeholder="Введите формулировку вопроса..." required>
             </div>
-            ${showOpts ? `
-              <div style="display:flex; flex-direction:column; gap:7px;">
-                <label style="font-size:12px; font-weight:600; color:var(--muted);">Варианты ответа (зелёным отмечен правильный):</label>
-                ${optsArr.map((opt, oi) => `
-                  <div class="opt-row ${corrArr.includes(oi) ? 'is-correct' : ''}">
-                    <input type="${q.type === 'single' ? 'radio' : 'checkbox'}" name="corr_${idx}" class="q-corr-inp" data-idx="${idx}" data-oi="${oi}" ${corrArr.includes(oi) ? 'checked' : ''}>
-                    <input type="text" class="q-opt-inp" data-idx="${idx}" data-oi="${oi}" value="${escapeHtml(opt)}">
-                    ${optsArr.length > 2 ? `<button type="button" class="btn-flat del-opt-btn" style="padding:4px 9px;" data-idx="${idx}" data-oi="${oi}">×</button>` : ''}
-                  </div>`).join('')}
-                <div><button type="button" class="btn-flat add-opt-btn" data-idx="${idx}">+ Вариант ответа</button></div>
-              </div>` : ''}
+            ${bodyHtml}
           </div>`;
       }).join('');
 
@@ -2471,7 +2592,14 @@
         renderDraftQuestions();
       }));
       box.querySelectorAll('.q-type-sel').forEach(s => s.addEventListener('change', () => {
-        draftQuestions[Number(s.dataset.idx)].type = s.value;
+        const q = draftQuestions[Number(s.dataset.idx)];
+        q.type = s.value;
+        if (q.type === 'single' || q.type === 'multi') q.correct = [0];
+        else if (q.type === 'bool') q.correct = [1];
+        else if (q.type === 'numeric' || q.type === 'slider') q.correct = { value: 0, tolerance: 0 };
+        else if (q.type === 'short_text') q.correct = { accepted: [''] };
+        else if (q.type === 'hotspot') q.correct = { x: 0.35, y: 0.35, w: 0.3, h: 0.3 };
+        initQuestionDefaults(q);
         renderDraftQuestions();
       }));
       box.querySelectorAll('.q-media-sel').forEach(s => s.addEventListener('change', () => {
@@ -2481,9 +2609,15 @@
       box.querySelectorAll('.q-text-inp').forEach(i => i.addEventListener('input', () => {
         draftQuestions[Number(i.dataset.idx)].text = i.value;
       }));
-      box.querySelectorAll('.q-media-url').forEach(i => i.addEventListener('input', () => {
-        draftQuestions[Number(i.dataset.idx)].media_url = i.value;
-      }));
+      box.querySelectorAll('.q-media-url').forEach(i => {
+        i.addEventListener('input', () => {
+          draftQuestions[Number(i.dataset.idx)].media_url = i.value;
+        });
+        i.addEventListener('change', () => {
+          const t = draftQuestions[Number(i.dataset.idx)].type;
+          if (t === 'hotspot' || t === 'labels') renderDraftQuestions();
+        });
+      });
       box.querySelectorAll('.q-media-file').forEach(inp => inp.addEventListener('change', async () => {
         const f = inp.files?.[0];
         if (!f) return;
@@ -2503,29 +2637,112 @@
         const idx = Number(i.dataset.idx);
         const oi = Number(i.dataset.oi);
         const q = draftQuestions[idx];
-        if (q.type === 'single') {
-          q.correct = [oi];
-        } else {
+        if (q.type === 'single') q.correct = [oi];
+        else {
           if (i.checked && !q.correct.includes(oi)) q.correct.push(oi);
           if (!i.checked) q.correct = q.correct.filter(x => x !== oi);
         }
         const item = box.querySelector(`.q-builder-item[data-idx="${idx}"]`);
-        if (item) {
-          item.querySelectorAll('.opt-row').forEach((row, rIdx) => {
-            row.classList.toggle('is-correct', q.correct.includes(rIdx));
-          });
-        }
+        if (item) item.querySelectorAll('.opt-row').forEach((row, rIdx) => row.classList.toggle('is-correct', q.correct.includes(rIdx)));
       }));
       box.querySelectorAll('.add-opt-btn').forEach(b => b.addEventListener('click', () => {
         const q = draftQuestions[Number(b.dataset.idx)];
-        q.options.push('Вариант ' + (q.options.length + 1));
+        q.options.push((q.type === 'order' ? 'Шаг ' : 'Вариант ') + (q.options.length + 1));
         renderDraftQuestions();
       }));
       box.querySelectorAll('.del-opt-btn').forEach(b => b.addEventListener('click', () => {
         const q = draftQuestions[Number(b.dataset.idx)];
         const oi = Number(b.dataset.oi);
         q.options.splice(oi, 1);
-        q.correct = q.correct.filter(x => x !== oi).map(x => x > oi ? x - 1 : x);
+        if (Array.isArray(q.correct)) q.correct = q.correct.filter(x => x !== oi).map(x => x > oi ? x - 1 : x);
+        renderDraftQuestions();
+      }));
+      box.querySelectorAll('.q-bool-btn').forEach(b => b.addEventListener('click', () => {
+        draftQuestions[Number(b.dataset.idx)].correct = [Number(b.dataset.val)];
+        renderDraftQuestions();
+      }));
+      box.querySelectorAll('.q-num-val').forEach(i => i.addEventListener('input', () => {
+        const q = draftQuestions[Number(i.dataset.idx)];
+        q.correct = { ...(q.correct || {}), value: i.value };
+      }));
+      box.querySelectorAll('.q-num-tol').forEach(i => i.addEventListener('input', () => {
+        const q = draftQuestions[Number(i.dataset.idx)];
+        q.correct = { ...(q.correct || {}), tolerance: i.value };
+      }));
+      box.querySelectorAll('.q-num-unit').forEach(i => i.addEventListener('input', () => {
+        draftQuestions[Number(i.dataset.idx)].unit = i.value;
+      }));
+      box.querySelectorAll('.q-short-acc').forEach(i => i.addEventListener('input', () => {
+        draftQuestions[Number(i.dataset.idx)].correct = { accepted: i.value.split(/[,|]/).map(s => s.trim()).filter(Boolean) };
+      }));
+      box.querySelectorAll('.q-pair-left').forEach(i => i.addEventListener('input', () => {
+        draftQuestions[Number(i.dataset.idx)].pairs[Number(i.dataset.pi)].left = i.value;
+      }));
+      box.querySelectorAll('.q-pair-right').forEach(i => i.addEventListener('input', () => {
+        draftQuestions[Number(i.dataset.idx)].pairs[Number(i.dataset.pi)].right = i.value;
+      }));
+      box.querySelectorAll('.add-pair-btn').forEach(b => b.addEventListener('click', () => {
+        const q = draftQuestions[Number(b.dataset.idx)];
+        q.pairs.push({ left: 'Пункт ' + (q.pairs.length + 1), right: 'Пара ' + (q.pairs.length + 1) });
+        renderDraftQuestions();
+      }));
+      box.querySelectorAll('.del-pair-btn').forEach(b => b.addEventListener('click', () => {
+        draftQuestions[Number(b.dataset.idx)].pairs.splice(Number(b.dataset.pi), 1);
+        renderDraftQuestions();
+      }));
+      box.querySelectorAll('.q-sl-min').forEach(i => i.addEventListener('input', () => { draftQuestions[Number(i.dataset.idx)].min = Number(i.value); }));
+      box.querySelectorAll('.q-sl-max').forEach(i => i.addEventListener('input', () => { draftQuestions[Number(i.dataset.idx)].max = Number(i.value); }));
+      box.querySelectorAll('.q-sl-step').forEach(i => i.addEventListener('input', () => { draftQuestions[Number(i.dataset.idx)].step = Number(i.value) || 1; }));
+      box.querySelectorAll('.q-file-accept').forEach(i => i.addEventListener('input', () => { draftQuestions[Number(i.dataset.idx)].accept = i.value; }));
+
+      // Hotspot: выделение прямоугольной области мышкой или пальцем
+      box.querySelectorAll('.q-hs-stage').forEach(stage => {
+        const idx = Number(stage.dataset.idx);
+        const hsBox = stage.querySelector('.hotspot-box');
+        let sx = 0, sy = 0, drawing = false;
+        const pos = (ev) => {
+          const rect = stage.getBoundingClientRect();
+          return {
+            x: Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)),
+            y: Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height))
+          };
+        };
+        stage.addEventListener('pointerdown', (ev) => {
+          ev.preventDefault();
+          const p = pos(ev); sx = p.x; sy = p.y; drawing = true;
+          stage.setPointerCapture(ev.pointerId);
+        });
+        stage.addEventListener('pointermove', (ev) => {
+          if (!drawing) return;
+          const p = pos(ev);
+          const r = { x: Math.min(sx, p.x), y: Math.min(sy, p.y), w: Math.max(0.03, Math.abs(p.x - sx)), h: Math.max(0.03, Math.abs(p.y - sy)) };
+          draftQuestions[idx].correct = r;
+          if (hsBox) {
+            hsBox.style.left = (r.x * 100) + '%'; hsBox.style.top = (r.y * 100) + '%';
+            hsBox.style.width = (r.w * 100) + '%'; hsBox.style.height = (r.h * 100) + '%';
+          }
+        });
+        stage.addEventListener('pointerup', () => { drawing = false; });
+      });
+
+      // Labels: клик/тап ставит пронумерованную точку
+      box.querySelectorAll('.q-lbl-stage').forEach(stage => {
+        stage.addEventListener('click', (ev) => {
+          const idx = Number(stage.dataset.idx);
+          const rect = stage.getBoundingClientRect();
+          const x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+          const y = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+          const q = draftQuestions[idx];
+          if (!Array.isArray(q.pinItems)) q.pinItems = [];
+          q.pinItems.push({ x, y, label: `Элемент ${q.pinItems.length + 1}` });
+          renderDraftQuestions();
+        });
+      });
+      box.querySelectorAll('.q-pin-label').forEach(i => i.addEventListener('input', () => {
+        draftQuestions[Number(i.dataset.idx)].pinItems[Number(i.dataset.pi)].label = i.value;
+      }));
+      box.querySelectorAll('.del-pin-btn').forEach(b => b.addEventListener('click', () => {
+        draftQuestions[Number(b.dataset.idx)].pinItems.splice(Number(b.dataset.pi), 1);
         renderDraftQuestions();
       }));
     }
@@ -2635,7 +2852,9 @@
         : (typeof test.questions === 'string'
           ? (() => { try { const p = JSON.parse(test.questions); return Array.isArray(p) ? p : (p?.questions || []); } catch { return []; } })()
           : getTestQuestions(test));
-      draftQuestions = JSON.parse(JSON.stringify(Array.isArray(rawQs) && rawQs.length ? rawQs : getTestQuestions(test)));
+      draftQuestions = JSON.parse(JSON.stringify(Array.isArray(rawQs) && rawQs.length ? rawQs : getTestQuestions(test)))
+        .filter(q => !q._meta)
+        .map(q => mergeQuestionForEditor(q, null));
       if (!draftQuestions.length) addDraftQuestion();
       else renderDraftQuestions();
 
@@ -2712,16 +2931,32 @@
           }));
 
           const isTestWithKeys = payload.kind === 'test' && Boolean(aw.cfg.collections.answer_keys);
-          const publicQuestions = isTestWithKeys
-            ? processedQuestions.map(q => {
-                if (q._meta) return q;
-                const { correct, expected, ...rest } = q;
-                return rest;
-              })
-            : processedQuestions;
-          const secretKeys = isTestWithKeys
-            ? processedQuestions.filter(q => !q._meta).map(q => ({ type: q.type, correct: q.correct, expected: q.expected }))
-            : null;
+          let publicQuestions = processedQuestions;
+          let secretKeys = null;
+          let mergedLocalQuestions = processedQuestions;
+          if (isTestWithKeys) {
+            publicQuestions = [];
+            secretKeys = [];
+            mergedLocalQuestions = [];
+            processedQuestions.forEach(q => {
+              if (q._meta) {
+                publicQuestions.push(q);
+                mergedLocalQuestions.push(q);
+                return;
+              }
+              const { pub, key } = splitQuestionForStorage(q);
+              publicQuestions.push(pub);
+              secretKeys.push(key);
+              mergedLocalQuestions.push({ ...pub, ...key });
+            });
+          } else if (payload.kind === 'test') {
+            mergedLocalQuestions = processedQuestions.map(q => {
+              if (q._meta) return q;
+              const { pub, key } = splitQuestionForStorage(q);
+              return { ...pub, ...key };
+            });
+            publicQuestions = mergedLocalQuestions;
+          }
 
           const docBody = {
             kind: payload.kind,
@@ -2748,7 +2983,7 @@
               }
             }
             const parsed = parseAssignmentDoc(doc);
-            parsed.questions = processedQuestions;
+            parsed.questions = mergedLocalQuestions;
             const idx = assignments.findIndex(a => a.id === editId);
             if (idx >= 0) assignments[idx] = parsed;
           } else {
@@ -2767,7 +3002,7 @@
               await aw.databases.createDocument(aw.cfg.databaseId, aw.cfg.collections.answer_keys, doc.$id, { keys: JSON.stringify(secretKeys) });
             }
             const parsedNew = parseAssignmentDoc(doc);
-            parsedNew.questions = processedQuestions;
+            parsedNew.questions = mergedLocalQuestions;
             assignments.unshift(parsedNew);
           }
           return true;
@@ -2777,11 +3012,21 @@
         }
       } else {
         const store = getDemoStore();
+        const demoPayload = payload.kind === 'test'
+          ? {
+              ...payload,
+              questions: (payload.questions || []).map(q => {
+                if (q._meta) return q;
+                const { pub, key } = splitQuestionForStorage(q);
+                return { ...pub, ...key };
+              })
+            }
+          : payload;
         if (editId) {
           const idx = store.assignments.findIndex(a => a.id === editId);
-          if (idx >= 0) store.assignments[idx] = { ...store.assignments[idx], ...payload };
+          if (idx >= 0) store.assignments[idx] = { ...store.assignments[idx], ...demoPayload };
         } else {
-          store.assignments.unshift({ id: 'assign-' + Date.now(), created_at: new Date().toISOString(), ...payload });
+          store.assignments.unshift({ id: 'assign-' + Date.now(), created_at: new Date().toISOString(), ...demoPayload });
         }
         saveDemoStore(store);
         assignments = store.assignments;
@@ -3131,53 +3376,10 @@
           : (typeof assign.questions === 'string' ? (() => { try { return JSON.parse(assign.questions); } catch { return []; } })() : []);
         const answersArr = Array.isArray(s.answers) ? s.answers : [];
         const ansHtml = answersArr.map((a, i) => {
-          const q = assignQuestions[i] || assignQuestions.find(x => x.text === a.question) || {};
-          let statusBadge = '';
-          let optionsHtml = '';
-          if (Array.isArray(a.chosen) && Array.isArray(q.options) && q.options.length) {
-            const corrArr = Array.isArray(q.correct) ? q.correct.map(Number) : (q.correct !== undefined && q.correct !== null ? [Number(q.correct)] : []);
-            const chosenSet = new Set(a.chosen.map(Number));
-            const corrSet = new Set(corrArr);
-            const isOk = corrSet.size > 0 && chosenSet.size === corrSet.size && [...chosenSet].every(x => corrSet.has(x));
-            if (corrSet.size > 0) {
-              statusBadge = isOk
-                ? '<span class="badge ok" style="margin-left:8px;">✓ Верно</span>'
-                : '<span class="badge danger" style="margin-left:8px;">✕ Неверно</span>';
-            }
-            optionsHtml = '<div style="margin-top:6px; display:flex; flex-direction:column; gap:4px;">' + q.options.map((opt, oi) => {
-              const isChosen = chosenSet.has(oi);
-              const isCorr = corrSet.has(oi);
-              let bg = 'transparent';
-              let border = '1px solid var(--border)';
-              let tag = '';
-              if (isCorr) {
-                bg = 'rgba(34,197,94,0.14)';
-                border = '1px solid rgba(34,197,94,0.55)';
-                tag = isChosen ? ' ✓ (выбрано верно)' : ' ✓ (правильный)';
-              } else if (isChosen) {
-                bg = 'rgba(239,68,68,0.14)';
-                border = '1px solid rgba(239,68,68,0.55)';
-                tag = ' ✕ (выбрано)';
-              }
-              return `<div style="padding:5px 8px; border-radius:6px; background:${bg}; border:${border}; font-size:12.5px;">${oi + 1}. ${escapeHtml(opt)}<span style="opacity:0.85; font-weight:600;">${tag}</span></div>`;
-            }).join('') + '</div>';
-          } else if (a.chosen) {
-            optionsHtml = `<div style="margin-top:4px; color:var(--secondary);">Выбранные варианты: ${a.chosen.map(x => x + 1).join(', ')}</div>`;
-          }
-          const expectedHtml = (a.text && q.expected)
-            ? `<div style="margin-top:4px; font-size:12px; color:#22c55e;">Эталонный ответ: <b>${escapeHtml(q.expected)}</b></div>`
-            : '';
-          return `
-            <div style="padding:8px 10px; background:var(--subtle); border-radius:7px; font-size:13px;">
-              ${a.question ? `<div><b>${i + 1}. ${escapeHtml(a.question)}</b>${statusBadge}</div>` : ''}
-              ${a.text ? `<div style="margin-top:4px;">Ответ: ${escapeHtml(a.text)}</div>` : ''}
-              ${expectedHtml}
-              ${optionsHtml}
-              ${a.photo ? `<div style="margin-top:6px; display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
-              <img class="thumb-img" tabindex="0" loading="lazy" src="${escapeHtml(a.photo)}" alt="Фото ответа">
-              <button type="button" class="btn-flat annotate-photo-btn" data-sub="${escapeHtml(s.id)}" data-idx="${i}" data-url="${escapeHtml(a.photo)}" style="padding:4px 10px; font-size:12px;">✏️ Красная ручка / Поворот</button>
-            </div>` : ''}
-            </div>`;
+          const q = (a.question && String(a.question).includes('антисписывания'))
+          ? {}
+          : (assignQuestions.find(x => !x._meta && x.text === a.question) || assignQuestions.filter(x => !x._meta)[i] || {});
+          return renderAnswerReviewHtml(a, q, i, s.id);
         }).join('');
 
         return `
@@ -3607,53 +3809,10 @@
         : (typeof assign.questions === 'string' ? (() => { try { return JSON.parse(assign.questions); } catch { return []; } })() : []);
       const answersArr = Array.isArray(s.answers) ? s.answers : [];
       const ansHtml = answersArr.map((a, i) => {
-        const q = assignQuestions[i] || assignQuestions.find(x => x.text === a.question) || {};
-        let statusBadge = '';
-        let optionsHtml = '';
-        if (Array.isArray(a.chosen) && Array.isArray(q.options) && q.options.length) {
-          const corrArr = Array.isArray(q.correct) ? q.correct.map(Number) : (q.correct !== undefined && q.correct !== null ? [Number(q.correct)] : []);
-          const chosenSet = new Set(a.chosen.map(Number));
-          const corrSet = new Set(corrArr);
-          const isOk = corrSet.size > 0 && chosenSet.size === corrSet.size && [...chosenSet].every(x => corrSet.has(x));
-          if (corrSet.size > 0) {
-            statusBadge = isOk
-              ? '<span class="badge ok" style="margin-left:8px;">✓ Верно</span>'
-              : '<span class="badge danger" style="margin-left:8px;">✕ Неверно</span>';
-          }
-          optionsHtml = '<div style="margin-top:6px; display:flex; flex-direction:column; gap:4px;">' + q.options.map((opt, oi) => {
-            const isChosen = chosenSet.has(oi);
-            const isCorr = corrSet.has(oi);
-            let bg = 'transparent';
-            let border = '1px solid var(--border)';
-            let tag = '';
-            if (isCorr) {
-              bg = 'rgba(34,197,94,0.14)';
-              border = '1px solid rgba(34,197,94,0.55)';
-              tag = isChosen ? ' ✓ (выбрано верно)' : ' ✓ (правильный)';
-            } else if (isChosen) {
-              bg = 'rgba(239,68,68,0.14)';
-              border = '1px solid rgba(239,68,68,0.55)';
-              tag = ' ✕ (выбрано)';
-            }
-            return `<div style="padding:5px 8px; border-radius:6px; background:${bg}; border:${border}; font-size:12.5px;">${oi + 1}. ${escapeHtml(opt)}<span style="opacity:0.85; font-weight:600;">${tag}</span></div>`;
-          }).join('') + '</div>';
-        } else if (a.chosen) {
-          optionsHtml = `<div style="margin-top:4px; color:var(--secondary);">Выбранные варианты: ${a.chosen.map(x => x + 1).join(', ')}</div>`;
-        }
-        const expectedHtml = (a.text && q.expected)
-          ? `<div style="margin-top:4px; font-size:12px; color:#22c55e;">Эталонный ответ: <b>${escapeHtml(q.expected)}</b></div>`
-          : '';
-        return `
-          <div style="padding:8px 10px; background:var(--subtle); border-radius:7px; font-size:13px;">
-            ${a.question ? `<div><b>${i + 1}. ${escapeHtml(a.question)}</b>${statusBadge}</div>` : ''}
-            ${a.text ? `<div style="margin-top:4px;">Ответ: ${escapeHtml(a.text)}</div>` : ''}
-            ${expectedHtml}
-            ${optionsHtml}
-            ${a.photo ? `<div style="margin-top:6px; display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
-              <img class="thumb-img" tabindex="0" loading="lazy" src="${escapeHtml(a.photo)}" alt="Фото ответа">
-              <button type="button" class="btn-flat annotate-photo-btn" data-sub="${escapeHtml(s.id)}" data-idx="${i}" data-url="${escapeHtml(a.photo)}" style="padding:4px 10px; font-size:12px;">✏️ Красная ручка / Поворот</button>
-            </div>` : ''}
-          </div>`;
+        const q = (a.question && String(a.question).includes('антисписывания'))
+          ? {}
+          : (assignQuestions.find(x => !x._meta && x.text === a.question) || assignQuestions.filter(x => !x._meta)[i] || {});
+        return renderAnswerReviewHtml(a, q, i, s.id);
       }).join('');
 
       let modal = document.getElementById('review-detail-modal');

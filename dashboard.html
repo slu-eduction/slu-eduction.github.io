@@ -1097,6 +1097,7 @@
       analyzeImageQuality,
       getTestQuestions,
       getTestSettings,
+      evaluateQuestionAnswer,
       getHomeworkSettings,
       renderMediaBlock,
       showToast,
@@ -1847,6 +1848,39 @@
         }
       }
       const photoMap = {};
+      const audioMap = {};
+      const fileMap = {};
+      const orderState = {};
+      const boolState = {};
+      const hotspotState = {};
+      const activeRecorders = [];
+      questions.forEach((q, idx) => {
+        if (q.type === 'order') {
+          orderState[idx] = (q.options || []).map((_, oi) => oi);
+        }
+      });
+
+      const stopAllRecorders = () => {
+        while (activeRecorders.length) {
+          const r = activeRecorders.pop();
+          try { if (r.timer) clearInterval(r.timer); if (r.mr && r.mr.state !== 'inactive') r.mr.stop(); r.stream?.getTracks().forEach(tr => tr.stop()); } catch { /* уже остановлен */ }
+        }
+      };
+
+      const renderOrderListHtml = (q, idx) => {
+        const ord = orderState[idx] || [];
+        return ord.map((oi, pos) => `
+          <div class="order-item">
+            <div class="order-item-left">
+              <span class="order-num">${pos + 1}</span>
+              <span>${escapeHtml((q.options || [])[oi] ?? '')}</span>
+            </div>
+            <div class="order-btns">
+              <button type="button" class="btn-flat ord-move-btn" data-qidx="${idx}" data-pos="${pos}" data-dir="-1" ${pos === 0 ? 'disabled' : ''} title="Выше">↑</button>
+              <button type="button" class="btn-flat ord-move-btn" data-qidx="${idx}" data-pos="${pos}" data-dir="1" ${pos === ord.length - 1 ? 'disabled' : ''} title="Ниже">↓</button>
+            </div>
+          </div>`).join('');
+      };
 
       runnerView.innerHTML = `
         <div class="card test-sticky-head">
@@ -1875,6 +1909,7 @@
         </div>
         <form id="run-test-form" style="display:flex; flex-direction:column; gap:12px;">
           ${questions.map((q, idx) => {
+        const t = q.type || 'single';
         let inputHtml = '';
         const shuffleOpts = (arr) => {
           const indexed = (arr || []).map((opt, oi) => ({ opt, oi }));
@@ -1886,30 +1921,129 @@
           }
           return indexed;
         };
-        if (q.type === 'single') {
+        let titleHtml = `${idx + 1}. ${escapeHtml(q.text)}`;
+        if (t === 'single') {
           inputHtml = shuffleOpts(q.options).map(({ opt, oi }) => `
                 <label class="opt-label">
                   <input type="radio" name="q_${idx}" value="${oi}" required>
                   <span>${escapeHtml(opt)}</span>
                 </label>`).join('');
-        } else if (q.type === 'multi') {
+        } else if (t === 'multi') {
           inputHtml = shuffleOpts(q.options).map(({ opt, oi }) => `
                 <label class="opt-label">
                   <input type="checkbox" name="q_${idx}" value="${oi}">
                   <span>${escapeHtml(opt)}</span>
                 </label>`).join('');
-        } else if (q.type === 'text') {
+        } else if (t === 'bool') {
+          inputHtml = `
+                <div class="bool-group">
+                  <button type="button" class="bool-btn is-yes q-run-bool" data-qidx="${idx}" data-val="1">✓ Верно</button>
+                  <button type="button" class="bool-btn is-no q-run-bool" data-qidx="${idx}" data-val="0">✕ Неверно</button>
+                </div>`;
+        } else if (t === 'numeric') {
+          inputHtml = `
+                <div class="num-input-wrap">
+                  <input type="text" inputmode="decimal" name="q_num_${idx}" placeholder="Введите число..." required>
+                  ${q.unit ? `<span class="num-unit">${escapeHtml(q.unit)}</span>` : ''}
+                </div>`;
+        } else if (t === 'short_text') {
+          inputHtml = `<input type="text" name="q_short_${idx}" class="search-input" style="width:100%;" placeholder="Краткий ответ..." required>`;
+        } else if (t === 'order') {
+          inputHtml = `
+                <div style="font-size:12px; color:var(--muted);">Расставьте пункты в правильном порядке кнопками ↑ ↓:</div>
+                <div class="order-list" id="order-list-${idx}">${renderOrderListHtml(q, idx)}</div>`;
+        } else if (t === 'match') {
+          const left = Array.isArray(q.left) ? q.left : [];
+          const right = Array.isArray(q.right) ? q.right : [];
+          inputHtml = `<div class="match-list">` + left.map((l, li) => `
+                <div class="match-row">
+                  <div style="font-weight:600; font-size:13.5px;">${escapeHtml(l)}</div>
+                  <select name="q_match_${idx}_${li}" required>
+                    <option value="">— Выберите пару —</option>
+                    ${right.map((r, ri) => `<option value="${ri}">${escapeHtml(r)}</option>`).join('')}
+                  </select>
+                </div>`).join('') + `</div>`;
+        } else if (t === 'cloze') {
+          titleHtml = `${idx + 1}. Заполните пропуски:`;
+          let bi = 0;
+          const masked = escapeHtml(q.text).replace(/\[\[(\d+)\]\]/g, () =>
+            `<input type="text" class="cloze-inp" name="q_cloze_${idx}_${bi++}" placeholder="..." autocomplete="off" required>`
+          );
+          inputHtml = `<div class="cloze-line">${masked}</div>`;
+        } else if (t === 'hotspot') {
+          inputHtml = q.media_url
+            ? `<div style="font-size:12px; color:var(--muted);">Нажмите на правильную точку на изображении:</div>
+               <div class="img-stage q-run-hs" data-qidx="${idx}" style="cursor:crosshair; max-width:580px;">
+                 <img src="${escapeHtml(q.media_url)}" alt="Схема" draggable="false">
+                 <div class="hotspot-dot" id="hs-dot-${idx}" style="display:none;"></div>
+               </div>`
+            : `<div class="badge warn">Изображение к вопросу не добавлено.</div>`;
+        } else if (t === 'labels') {
+          const pins = Array.isArray(q.pins) ? q.pins : [];
+          const labels = Array.isArray(q.labels) ? q.labels : [];
+          inputHtml = `
+                ${q.media_url ? `
+                <div class="img-stage" style="max-width:580px;">
+                  <img src="${escapeHtml(q.media_url)}" alt="Схема" draggable="false">
+                  ${pins.map((p, pi) => `<div class="label-pin" style="left:${p.x * 100}%;top:${p.y * 100}%;">${pi + 1}</div>`).join('')}
+                </div>` : ''}
+                <div class="match-list">` + pins.map((_, pi) => `
+                  <div class="match-row">
+                    <div><span class="order-num">${pi + 1}</span> Точка №${pi + 1}</div>
+                    <select name="q_lbl_${idx}_${pi}" required>
+                      <option value="">— Выберите подпись —</option>
+                      ${labels.map((lbl, li) => `<option value="${li}">${escapeHtml(lbl)}</option>`).join('')}
+                    </select>
+                  </div>`).join('') + `</div>`;
+        } else if (t === 'slider') {
+          const min = Number(q.min ?? 0);
+          const max = Number(q.max ?? 100);
+          const step = Number(q.step ?? 1);
+          const mid = Number(((min + max) / 2).toFixed(2));
+          const u = q.unit ? ` ${escapeHtml(q.unit)}` : '';
+          inputHtml = `
+                <div class="slider-wrap">
+                  <div class="slider-readout">
+                    <span>${min}${u}</span>
+                    <span class="slider-val" id="sl-val-${idx}">${mid}${u}</span>
+                    <span>${max}${u}</span>
+                  </div>
+                  <input type="range" class="q-run-slider" data-qidx="${idx}" data-unit="${escapeHtml(q.unit || '')}" name="q_sl_${idx}" min="${min}" max="${max}" step="${step}" value="${mid}">
+                </div>`;
+        } else if (t === 'text') {
           inputHtml = `<textarea name="q_text_${idx}" placeholder="Введите развёрнутый ответ..." required></textarea>`;
-        } else if (q.type === 'photo') {
+        } else if (t === 'photo') {
           inputHtml = `
                 <textarea name="q_text_${idx}" placeholder="Комментарий к решению (необязательно)..."></textarea>
                 <input type="file" accept="image/*" class="photo-input" data-qidx="${idx}" required>
                 <div id="photo-prev-${idx}"></div>`;
+        } else if (t === 'audio') {
+          inputHtml = `
+                <textarea name="q_text_${idx}" placeholder="Текстовый комментарий (необязательно)..."></textarea>
+                <div class="audio-rec-box">
+                  <div class="audio-rec-controls">
+                    <button type="button" class="btn-primary aud-rec-btn" data-qidx="${idx}">🎤 Записать ответ</button>
+                    <button type="button" class="btn-danger aud-stop-btn" data-qidx="${idx}" style="display:none;">⏹ Остановить</button>
+                    <span class="rec-timer" id="aud-timer-${idx}" style="display:none;">00:00</span>
+                    <label class="btn-flat" style="cursor:pointer;">📁 Загрузить аудио<input type="file" accept="audio/*" class="aud-file-inp" data-qidx="${idx}" style="display:none;"></label>
+                  </div>
+                  <div id="aud-prev-${idx}"></div>
+                </div>`;
+        } else if (t === 'file') {
+          const acc = q.accept || '.pdf,.doc,.docx,.txt,.py,.cpp,.js,.dwg,.cdw,.zip,.png,.jpg,.jpeg,.webp';
+          inputHtml = `
+                <textarea name="q_text_${idx}" placeholder="Комментарий к файлу (необязательно)..."></textarea>
+                <div class="file-upload-box">
+                  <input type="file" accept="${escapeHtml(acc)}" class="gen-file-inp" data-qidx="${idx}" required>
+                  <div style="font-size:12px; color:var(--muted);">Допустимые форматы: ${escapeHtml(acc)} (до 5 МБ)</div>
+                  <div id="file-prev-${idx}"></div>
+                </div>`;
         }
+        const hideMedia = t === 'hotspot' || t === 'labels';
         return `
               <div class="q-block">
-                <div class="q-title">${idx + 1}. ${escapeHtml(q.text)}</div>
-                ${renderMediaBlock(q.media_type, q.media_url)}
+                <div class="q-title">${titleHtml}</div>
+                ${hideMedia ? '' : renderMediaBlock(q.media_type, q.media_url)}
                 ${inputHtml}
               </div>`;
       }).join('')}
@@ -1920,6 +2054,7 @@
       `;
 
       document.getElementById('back-to-tests')?.addEventListener('click', () => {
+        stopAllRecorders();
         if (typeof acCleanup === 'function') acCleanup();
         if (activeTestTimer) {
           clearInterval(activeTestTimer);
@@ -1934,12 +2069,36 @@
       function updateTestProgress() {
         let answered = 0;
         questions.forEach((q, idx) => {
-          if (q.type === 'single' || q.type === 'multi') {
+          const t = q.type || 'single';
+          if (t === 'single' || t === 'multi') {
             if (runnerView.querySelector(`input[name="q_${idx}"]:checked`)) answered++;
-          } else if (q.type === 'text') {
+          } else if (t === 'bool') {
+            if (boolState[idx] === 0 || boolState[idx] === 1) answered++;
+          } else if (t === 'numeric') {
+            if (runnerView.querySelector(`input[name="q_num_${idx}"]`)?.value.trim()) answered++;
+          } else if (t === 'short_text') {
+            if (runnerView.querySelector(`input[name="q_short_${idx}"]`)?.value.trim()) answered++;
+          } else if (t === 'order' || t === 'slider') {
+            answered++;
+          } else if (t === 'match') {
+            const sels = [...runnerView.querySelectorAll(`select[name^="q_match_${idx}_"]`)];
+            if (sels.length && sels.every(s => s.value !== '')) answered++;
+          } else if (t === 'labels') {
+            const sels = [...runnerView.querySelectorAll(`select[name^="q_lbl_${idx}_"]`)];
+            if (sels.length && sels.every(s => s.value !== '')) answered++;
+          } else if (t === 'cloze') {
+            const inps = [...runnerView.querySelectorAll(`input[name^="q_cloze_${idx}_"]`)];
+            if (inps.length && inps.every(i => i.value.trim())) answered++;
+          } else if (t === 'hotspot') {
+            if (hotspotState[idx]) answered++;
+          } else if (t === 'text') {
             if (runnerView.querySelector(`textarea[name="q_text_${idx}"]`)?.value.trim()) answered++;
-          } else if (q.type === 'photo') {
+          } else if (t === 'photo') {
             if (photoMap[idx]) answered++;
+          } else if (t === 'audio') {
+            if (audioMap[idx]) answered++;
+          } else if (t === 'file') {
+            if (fileMap[idx]) answered++;
           }
         });
         const lbl = document.getElementById('test-prog-label');
@@ -1950,6 +2109,130 @@
 
       runnerView.addEventListener('input', updateTestProgress);
       runnerView.addEventListener('change', updateTestProgress);
+
+      runnerView.querySelectorAll('.q-run-bool').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const qi = Number(btn.dataset.qidx);
+          boolState[qi] = Number(btn.dataset.val);
+          runnerView.querySelectorAll(`.q-run-bool[data-qidx="${qi}"]`).forEach(b => b.classList.toggle('active', b === btn));
+          updateTestProgress();
+        });
+      });
+
+      const bindOrderButtons = (qi) => {
+        const listEl = document.getElementById(`order-list-${qi}`);
+        if (!listEl) return;
+        listEl.querySelectorAll('.ord-move-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const pos = Number(btn.dataset.pos);
+            const dir = Number(btn.dataset.dir);
+            const ord = orderState[qi];
+            const next = pos + dir;
+            if (next < 0 || next >= ord.length) return;
+            [ord[pos], ord[next]] = [ord[next], ord[pos]];
+            listEl.innerHTML = renderOrderListHtml(questions[qi], qi);
+            bindOrderButtons(qi);
+          });
+        });
+      };
+      questions.forEach((q, idx) => { if (q.type === 'order') bindOrderButtons(idx); });
+
+      runnerView.querySelectorAll('.q-run-slider').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const qi = inp.dataset.qidx;
+          const u = inp.dataset.unit ? ` ${inp.dataset.unit}` : '';
+          const lbl = document.getElementById(`sl-val-${qi}`);
+          if (lbl) lbl.textContent = `${inp.value}${u}`;
+        });
+      });
+
+      runnerView.querySelectorAll('.q-run-hs').forEach(stage => {
+        stage.addEventListener('click', (ev) => {
+          const qi = Number(stage.dataset.qidx);
+          const rect = stage.getBoundingClientRect();
+          const x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+          const y = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+          hotspotState[qi] = { x, y };
+          const dot = document.getElementById(`hs-dot-${qi}`);
+          if (dot) { dot.style.left = (x * 100) + '%'; dot.style.top = (y * 100) + '%'; dot.style.display = 'block'; }
+          updateTestProgress();
+        });
+      });
+
+      runnerView.querySelectorAll('.aud-rec-btn').forEach(recBtn => {
+        recBtn.addEventListener('click', async () => {
+          const qi = Number(recBtn.dataset.qidx);
+          const stopBtn = runnerView.querySelector(`.aud-stop-btn[data-qidx="${qi}"]`);
+          const timerEl = document.getElementById(`aud-timer-${qi}`);
+          const prevEl = document.getElementById(`aud-prev-${qi}`);
+          if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+            showToast('Запись с микрофона не поддерживается этим браузером — загрузите аудиофайл.', 'warn');
+            return;
+          }
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const chunks = [];
+            const mr = new MediaRecorder(stream);
+            let secs = 0;
+            const entry = { mr, stream, timer: null };
+            activeRecorders.push(entry);
+            mr.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
+            mr.onstop = () => {
+              if (entry.timer) clearInterval(entry.timer);
+              stream.getTracks().forEach(tr => tr.stop());
+              const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+              const ext = (mr.mimeType || '').includes('mp4') ? 'm4a' : (mr.mimeType || '').includes('ogg') ? 'ogg' : 'webm';
+              const file = new File([blob], `voice_${Date.now()}.${ext}`, { type: blob.type });
+              audioMap[qi] = file;
+              const objUrl = URL.createObjectURL(blob);
+              if (prevEl) prevEl.innerHTML = `<audio controls src="${objUrl}" style="width:100%; max-width:420px;"></audio><div style="font-size:12px; color:var(--ok); margin-top:4px;">✓ Запись готова (${secs} с)</div>`;
+              recBtn.style.display = 'inline-flex';
+              recBtn.textContent = '🎤 Перезаписать';
+              if (stopBtn) stopBtn.style.display = 'none';
+              if (timerEl) timerEl.style.display = 'none';
+              updateTestProgress();
+            };
+            mr.start();
+            recBtn.style.display = 'none';
+            if (stopBtn) stopBtn.style.display = 'inline-flex';
+            if (timerEl) { timerEl.textContent = '00:00'; timerEl.style.display = 'inline'; }
+            entry.timer = setInterval(() => {
+              secs++;
+              if (timerEl) timerEl.textContent = `00:${String(secs).padStart(2, '0')}`;
+              if (secs >= 60 && mr.state !== 'inactive') mr.stop();
+            }, 1000);
+            if (stopBtn) stopBtn.onclick = () => { if (mr.state !== 'inactive') mr.stop(); };
+          } catch (err) {
+            showToast('Нет доступа к микрофону: ' + humanizeError(err, 'разрешите микрофон или загрузите файл'), 'error');
+          }
+        });
+      });
+
+      runnerView.querySelectorAll('.aud-file-inp').forEach(inp => {
+        inp.addEventListener('change', () => {
+          const f = inp.files?.[0];
+          const qi = Number(inp.dataset.qidx);
+          if (!f) return;
+          if (f.size > 5 * 1024 * 1024) { showToast('Аудиофайл должен быть не больше 5 МБ', 'warn'); return; }
+          audioMap[qi] = f;
+          const prevEl = document.getElementById(`aud-prev-${qi}`);
+          if (prevEl) prevEl.innerHTML = `<audio controls src="${URL.createObjectURL(f)}" style="width:100%; max-width:420px;"></audio><div style="font-size:12px; color:var(--ok); margin-top:4px;">✓ ${escapeHtml(f.name)}</div>`;
+          updateTestProgress();
+        });
+      });
+
+      runnerView.querySelectorAll('.gen-file-inp').forEach(inp => {
+        inp.addEventListener('change', () => {
+          const f = inp.files?.[0];
+          const qi = Number(inp.dataset.qidx);
+          if (!f) return;
+          if (f.size > 5 * 1024 * 1024) { showToast('Файл должен быть не больше 5 МБ', 'warn'); inp.value = ''; return; }
+          fileMap[qi] = f;
+          const prevEl = document.getElementById(`file-prev-${qi}`);
+          if (prevEl) prevEl.innerHTML = `<span class="file-chip">📎 ${escapeHtml(f.name)} (${Math.max(1, Math.round(f.size / 1024))} КБ)</span>`;
+          updateTestProgress();
+        });
+      });
 
       runnerView.querySelectorAll('.photo-input').forEach(inp => {
         inp.addEventListener('change', async () => {
@@ -1962,6 +2245,7 @@
           updateTestProgress();
         });
       });
+      updateTestProgress();
 
       const testForm = document.getElementById('run-test-form');
       window.__antiCheatViolation = '';
@@ -2036,30 +2320,82 @@
         let needsReview = false;
         const answersPayload = [];
 
+        stopAllRecorders();
         questions.forEach((q, idx) => {
-          const normCorr = Array.isArray(q.correct)
-            ? q.correct.map(Number)
-            : (q.correct !== undefined && q.correct !== null ? [Number(q.correct)] : []);
-          if (q.type === 'single') {
+          const t = q.type || 'single';
+          if (t === 'single') {
             autoTotal++;
             const sel = runnerView.querySelector(`input[name="q_${idx}"]:checked`);
             const chosen = sel ? [Number(sel.value)] : [];
-            if (chosen.length === normCorr.length && chosen[0] === normCorr[0]) autoScore++;
+            if (evaluateQuestionAnswer('single', q, { chosen })) autoScore++;
             answersPayload.push({ question: q.text, type: 'single', chosen });
-          } else if (q.type === 'multi') {
+          } else if (t === 'multi') {
             autoTotal++;
             const chosen = [...runnerView.querySelectorAll(`input[name="q_${idx}"]:checked`)].map(el => Number(el.value)).sort((a, b) => a - b);
-            const corr = [...normCorr].sort((a, b) => a - b);
-            if (chosen.length === corr.length && chosen.every((v, i) => v === corr[i])) autoScore++;
+            if (evaluateQuestionAnswer('multi', q, { chosen })) autoScore++;
             answersPayload.push({ question: q.text, type: 'multi', chosen });
-          } else if (q.type === 'text') {
+          } else if (t === 'bool') {
+            autoTotal++;
+            const chosen = boolState[idx] === 0 || boolState[idx] === 1 ? [boolState[idx]] : [];
+            if (evaluateQuestionAnswer('bool', q, { chosen })) autoScore++;
+            answersPayload.push({ question: q.text, type: 'bool', chosen });
+          } else if (t === 'numeric') {
+            autoTotal++;
+            const value = runnerView.querySelector(`input[name="q_num_${idx}"]`)?.value.trim() || '';
+            if (evaluateQuestionAnswer('numeric', q, { value })) autoScore++;
+            answersPayload.push({ question: q.text, type: 'numeric', value });
+          } else if (t === 'slider') {
+            autoTotal++;
+            const value = runnerView.querySelector(`input[name="q_sl_${idx}"]`)?.value ?? '';
+            if (evaluateQuestionAnswer('slider', q, { value })) autoScore++;
+            answersPayload.push({ question: q.text, type: 'slider', value });
+          } else if (t === 'short_text') {
+            autoTotal++;
+            const text = runnerView.querySelector(`input[name="q_short_${idx}"]`)?.value.trim() || '';
+            if (evaluateQuestionAnswer('short_text', q, { text })) autoScore++;
+            answersPayload.push({ question: q.text, type: 'short_text', text });
+          } else if (t === 'order') {
+            autoTotal++;
+            const order = [...(orderState[idx] || [])];
+            if (evaluateQuestionAnswer('order', q, { order })) autoScore++;
+            answersPayload.push({ question: q.text, type: 'order', order });
+          } else if (t === 'match') {
+            autoTotal++;
+            const pairs = [...runnerView.querySelectorAll(`select[name^="q_match_${idx}_"]`)].map(s => s.value === '' ? -1 : Number(s.value));
+            if (evaluateQuestionAnswer('match', q, { pairs })) autoScore++;
+            answersPayload.push({ question: q.text, type: 'match', pairs });
+          } else if (t === 'labels') {
+            autoTotal++;
+            const chosen = [...runnerView.querySelectorAll(`select[name^="q_lbl_${idx}_"]`)].map(s => s.value === '' ? -1 : Number(s.value));
+            if (evaluateQuestionAnswer('labels', q, { chosen })) autoScore++;
+            answersPayload.push({ question: q.text, type: 'labels', chosen });
+          } else if (t === 'cloze') {
+            autoTotal++;
+            const blanks = [...runnerView.querySelectorAll(`input[name^="q_cloze_${idx}_"]`)].map(i => i.value.trim());
+            if (evaluateQuestionAnswer('cloze', q, { blanks })) autoScore++;
+            answersPayload.push({ question: q.text, type: 'cloze', blanks });
+          } else if (t === 'hotspot') {
+            autoTotal++;
+            const point = hotspotState[idx] || null;
+            if (evaluateQuestionAnswer('hotspot', q, { point })) autoScore++;
+            answersPayload.push({ question: q.text, type: 'hotspot', point });
+          } else if (t === 'text') {
             needsReview = true;
-            const text = runnerView.querySelector(`textarea[name="q_text_${idx}"]`).value.trim();
+            const text = runnerView.querySelector(`textarea[name="q_text_${idx}"]`)?.value.trim() || '';
             answersPayload.push({ question: q.text, type: 'text', text });
-          } else if (q.type === 'photo') {
+          } else if (t === 'photo') {
             needsReview = true;
-            const text = runnerView.querySelector(`textarea[name="q_text_${idx}"]`).value.trim();
+            const text = runnerView.querySelector(`textarea[name="q_text_${idx}"]`)?.value.trim() || '';
             answersPayload.push({ question: q.text, type: 'photo', text, photo: photoMap[idx] || '' });
+          } else if (t === 'audio') {
+            needsReview = true;
+            const text = runnerView.querySelector(`textarea[name="q_text_${idx}"]`)?.value.trim() || '';
+            answersPayload.push({ question: q.text, type: 'audio', text, _audioFile: audioMap[idx] || null, audio: '' });
+          } else if (t === 'file') {
+            needsReview = true;
+            const text = runnerView.querySelector(`textarea[name="q_text_${idx}"]`)?.value.trim() || '';
+            const f = fileMap[idx] || null;
+            answersPayload.push({ question: q.text, type: 'file', text, _rawFile: f, file_url: '', file_name: f ? f.name : '' });
           }
         });
 
@@ -2322,11 +2658,18 @@
       if (aw) {
         try {
           const uploadedAnswers = await Promise.all((payload.answers || []).map(async (ans, idx) => {
-            if (ans.photo && ans.photo.startsWith('data:')) {
-              const url = await uploadMediaToAppwrite(aw, ans.photo, `sub_${currentUser.id}_${idx}.jpg`);
-              return { ...ans, photo: url };
+            const { _audioFile, _rawFile, ...clean } = ans;
+            if (clean.photo && clean.photo.startsWith('data:')) {
+              clean.photo = await uploadMediaToAppwrite(aw, clean.photo, `sub_${currentUser.id}_${idx}.jpg`);
             }
-            return ans;
+            if (_audioFile) {
+              clean.audio = await uploadMediaToAppwrite(aw, _audioFile, _audioFile.name || `audio_${idx}.webm`);
+            }
+            if (_rawFile) {
+              clean.file_url = await uploadMediaToAppwrite(aw, _rawFile, _rawFile.name || `file_${idx}`);
+              clean.file_name = _rawFile.name;
+            }
+            return clean;
           }));
           let attachmentUrl = payload.attachment_url || '';
           if (attachmentUrl.startsWith('data:')) {
@@ -2386,7 +2729,13 @@
         const gc = parseGroupCoursesMap(store.assignments || []);
         groupCoursesMap = gc.map;
         groupCoursesError = gc.error;
-        const rec = { id: 'sub-' + Date.now(), ...payload };
+        const cleanDemoAnswers = (payload.answers || []).map((ans) => {
+          const { _audioFile, _rawFile, ...clean } = ans;
+          if (_audioFile) clean.audio = URL.createObjectURL(_audioFile);
+          if (_rawFile) { clean.file_url = URL.createObjectURL(_rawFile); clean.file_name = _rawFile.name; }
+          return clean;
+        });
+        const rec = { id: 'sub-' + Date.now(), ...payload, answers: cleanDemoAnswers };
         store.submissions.unshift(rec);
         const ok = saveDemoStore(store);
         if (!ok) return false;
